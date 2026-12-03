@@ -1,0 +1,38 @@
+/*
+ * The builder sets its own type and colour inside .sb. The page under it only has to get out of the way:
+ * nothing keeps a default margin or its own font, and the same ground lies behind it so no edge flashes white.
+ * It is in a layer so the builder's own sheet always wins.
+ */
+@layer reset {
+  html, body, div, span,
+  h1, h2, h3, h4, h5, h6, p, a,
+  dl, dt, dd, ol, ul, li,
+  aside, canvas, footer, header, main, nav, section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: 100%;
+    font: inherit;
+    vertical-align: baseline;
+  }
+
+  aside, footer, header, main, nav, section {
+    display: block;
+  }
+
+  body {
+    background: #dbd9d3;
+    color: #0b0b0b;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 14px;
+  }
+
+  /* Two things the site the builder was first made on did to it, kept so it reads as it did there. */
+  p {
+    line-height: 1.5em;
+  }
+
+  h1 {
+    color: #212121;
+  }
+}
