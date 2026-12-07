@@ -10,9 +10,8 @@ export const metadata: Metadata = {
  * /sketches/this-is-a-symbol/v4 frames this page and lays the site's corner
  * over it.
  *
- * It draws thisisasymbol/v4, the newest draft: a script mark with THIS IS A
- * small over it. The page at /this-is-a-symbol draws v3 for now, a step
- * back. The next draft is a copy of this folder (thisisasymbol/v5).
+ * It draws thisisasymbol/v4, kept as it stood: the word Symbol as a script
+ * mark, with THIS IS A small over it.
  */
 export default function ThisIsASymbolV4() {
   return <ThisIsASymbol />;

@@ -22,8 +22,8 @@ const fontkit = require(path.join(here, "node_modules/next/dist/compiled/@next/f
 
 const SANS = { file: "/System/Library/Fonts/HelveticaNeue.ttc", face: "HelveticaNeue-Bold" };
 const SERIF = { file: "/System/Library/Fonts/Supplemental/BigCaslon.ttf", face: "BigCaslon-Medium" };
-const OUT = path.join(here, "thisisasymbol/v3/glyphs.ts");
-const LETTERS = "THISAYMBOL";
+const OUT = path.join(here, "thisisasymbol/v5/glyphs.ts");
+const LETTERS = "THISAYMBOL.";
 
 /** How close the points of a walked outline are, in thousandths of an em. */
 const STEP = 5;
@@ -236,12 +236,12 @@ for (const ch of LETTERS) {
     count += got.length;
     return { a: got.map((p) => num(p[0] + ca) + "," + num(p[1])).join(","), b: got.map((p) => num(p[2] + cb) + "," + num(p[3])).join(",") };
   });
-  rows.push(`  ${ch}: {\n    adv: [${num(a.adv)}, ${num(b.adv)}],\n    x0: [${num(a.x0)}, ${num(b.x0)}],\n    x1: [${num(a.x1)}, ${num(b.x1)}],\n    outlines: [\n${parts.map((p) => `      [[${p.a}], [${p.b}]],`).join("\n")}\n    ],\n  },`);
+  rows.push(`  "${ch}": {\n    adv: [${num(a.adv)}, ${num(b.adv)}],\n    x0: [${num(a.x0)}, ${num(b.x0)}],\n    x1: [${num(a.x1)}, ${num(b.x1)}],\n    outlines: [\n${parts.map((p) => `      [[${p.a}], [${p.b}]],`).join("\n")}\n    ],\n  },`);
   console.log(ch, parts.length, "outlines");
 }
 
 const out = `/**
- * The ten capitals of THIS IS A SYMBOL, each as a sans and as a serif:
+ * The ten capitals of THIS IS A SYMBOL, and its full stop, each as a sans and as a serif:
  * ${SANS.face} and ${SERIF.face}, the serif brought to the sans's
  * height of capital. Made by tools/symbol-morph.cjs; change that, not this.
  *
