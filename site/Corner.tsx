@@ -23,12 +23,12 @@ function firstSentence(lead: string) {
 
 /**
  * Before first paint: put back the tab, the grown column, the fold, the
- * place in the roll and the visited marks, so the menu stands exactly as
- * it was left — a page load never changes it. Expansion is NOT kept: the
- * index is always a condensed list, and a row opens only under the hand
- * (Read more). Kept inline, at the end of the corner's markup.
+ * place in the roll, the visited marks, the open row ("slx") and its open
+ * commentary ("sll"), so the menu stands exactly as it was left — a page
+ * load NEVER changes it. The menu is a notepad: nothing in it opens or
+ * closes except under the hand. Kept inline, at the end of the markup.
  */
-const RESTORE = `(function(){try{var c=document.currentScript.closest("[data-sl-corner]");var h=c.getAttribute("data-here")||"";var t="";try{t=sessionStorage.getItem("slt")||""}catch(e){}if(t==="info"){var p=c.querySelector(".sl-panel");if(p)p.setAttribute("data-tab",t);var bs=c.querySelectorAll("[data-tab-to]");for(var j=0;j<bs.length;j++)bs[j].setAttribute("aria-selected",String(bs[j].getAttribute("data-tab-to")===t))}var g="";try{g=sessionStorage.getItem("slb")||""}catch(e){}if(g==="1")c.setAttribute("data-big","");var m="";try{m=sessionStorage.getItem("slm")||""}catch(e){}if(m==="1"){c.setAttribute("data-min","");c.removeAttribute("data-big")}var sY=null;try{sY=JSON.parse(sessionStorage.getItem("sly")||"null")}catch(e){}if(sY){var ro=c.querySelector(".sl-roll");var tb=t==="info"?t:"index";if(ro&&sY[tb])ro.scrollTop=sY[tb]}var sv=null;try{sv=JSON.parse(localStorage.getItem("slv")||"null")}catch(e){}if(!Array.isArray(sv))sv=[];if(h&&sv.indexOf(h)<0){sv.push(h);try{localStorage.setItem("slv",JSON.stringify(sv))}catch(e){}}for(var k=0;k<sv.length;k++){var vr=c.querySelector('[data-row="'+sv[k]+'"]');if(vr)vr.setAttribute("data-seen","")}}catch(e){}})();`;
+const RESTORE = `(function(){try{var c=document.currentScript.closest("[data-sl-corner]");var h=c.getAttribute("data-here")||"";var t="";try{t=sessionStorage.getItem("slt")||""}catch(e){}if(t==="info"){var p=c.querySelector(".sl-panel");if(p)p.setAttribute("data-tab",t);var bs=c.querySelectorAll("[data-tab-to]");for(var j=0;j<bs.length;j++)bs[j].setAttribute("aria-selected",String(bs[j].getAttribute("data-tab-to")===t))}var g="";try{g=sessionStorage.getItem("slb")||""}catch(e){}if(g==="1")c.setAttribute("data-big","");var m="";try{m=sessionStorage.getItem("slm")||""}catch(e){}if(m==="1"){c.setAttribute("data-min","");c.removeAttribute("data-big")}var sY=null;try{sY=JSON.parse(sessionStorage.getItem("sly")||"null")}catch(e){}if(sY){var ro=c.querySelector(".sl-roll");var tb=t==="info"?t:"index";if(ro&&sY[tb])ro.scrollTop=sY[tb]}var sv=null;try{sv=JSON.parse(localStorage.getItem("slv")||"null")}catch(e){}if(!Array.isArray(sv))sv=[];if(h&&sv.indexOf(h)<0){sv.push(h);try{localStorage.setItem("slv",JSON.stringify(sv))}catch(e){}}for(var k=0;k<sv.length;k++){var vr=c.querySelector('[data-row="'+sv[k]+'"]');if(vr)vr.setAttribute("data-seen","")}var x="";try{x=sessionStorage.getItem("slx")||""}catch(e){}if(x){var xr=c.querySelector('[data-row="'+x+'"]');if(xr)xr.setAttribute("data-x","")}var L="";try{L=sessionStorage.getItem("sll")||""}catch(e){}if(L){var la=c.querySelector('.sl-logs a[href="'+L+'"]');if(la){var li=la.closest("li");if(li)li.setAttribute("data-x","")}}}catch(e){}})();`;
 
 type LogEntry = { date: string; text: string; href?: string; summary?: string; by?: string; at?: string };
 

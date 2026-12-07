@@ -4,10 +4,12 @@
  * copies it out for that page.
  *
  * The markup is already there, and an inline script in it has already put
- * back the tab ("slt"), the fold, the scroll and the visited marks before
- * first paint, so the menu never appears to change on a page load. The
- * index is ALWAYS a condensed list: a row opens only by its own Read more
- * or logs count, one thing at a time, and a page load folds everything.
+ * back the tab ("slt"), the fold, the scroll, the visited marks, the open
+ * row ("slx") and its open commentary ("sll") before first paint, so the
+ * menu NEVER appears to change on a page load. The menu is a notepad:
+ * largely inert, nothing opens or closes except under the hand, and what
+ * the hand opened stays open — across pages — until the hand closes it.
+ * One row at a time, all the same.
  *
  * The menu is glass when ignored: the pane, its edge and its shadow stay
  * whole, and the ink fades with --sl-wake (0 to 1). The rule is plain:
@@ -69,13 +71,16 @@ export function attach(root) {
     });
   }
 
-  /** @param {string} id @param {boolean} on */
+  /** @param {string} id @param {boolean} on The notepad keeps it ("slx"). */
   function setX(id, on) {
     const row = root.querySelector(`[data-row="${id}"]`);
     if (!row) return;
     if (on) foldAll(row);
     row.toggleAttribute("data-x", on);
     say(row);
+    try {
+      sessionStorage.setItem("slx", on ? id : "");
+    } catch {}
   }
 
   // Where the hand is in the roll, kept per tab, so no page load or tab
@@ -190,6 +195,11 @@ export function attach(root) {
         const on = !lrow.hasAttribute("data-x");
         lrow.toggleAttribute("data-x", on);
         lmore.setAttribute("aria-expanded", String(on));
+        // The notepad keeps the open commentary too ("sll", by its demo).
+        const la = lrow.querySelector("a.sl-lbar");
+        try {
+          sessionStorage.setItem("sll", on && la ? la.getAttribute("href") : "");
+        } catch {}
       }
       return;
     }
@@ -336,6 +346,7 @@ export function attach(root) {
     say(row);
     if (row.getAttribute("data-row") === here) row.setAttribute("aria-current", "page");
   });
+  root.querySelectorAll(".sl-logs > li[data-x] .sl-lmore").forEach((b) => b.setAttribute("aria-expanded", "true"));
 
   // A copied link to a piece without a page of its own: #x=<id> expands its row.
   const asked = /^#x=(.+)$/.exec(location.hash);
