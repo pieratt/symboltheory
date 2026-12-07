@@ -21,6 +21,18 @@ export type Piece = {
 
 export const PIECES = [
   {
+    id: "this-is-a-symbol",
+    title: "This is a Symbol",
+    state: "open",
+    href: "/this-is-a-symbol",
+    date: "2026-12-07",
+    line: "This is a symbol.",
+    text: [
+      "This is a symbol. So is its label.",
+      "Go in and the label becomes the object, with a label of its own under it. Go out and the object becomes the label of a larger one.",
+    ],
+  },
+  {
     id: "economics",
     title: "Symbolic Value",
     state: "open",
@@ -142,6 +154,9 @@ export type Sketch = { date: string; note: string; id?: string; raw?: string; su
  * the order of the type above.
  */
 export const SKETCHES: Record<string, Sketch[]> = {
+  "this-is-a-symbol": [
+    { date: "2026-12-07", note: "v1", id: "v1", raw: "/sketches/this-is-a-symbol-v1", summary: "Ben asked for Magritte: the phrase as the label at the foot of the page and the same phrase as the thing over it, fractal on zoom, the object turning into the descriptor as you go in. I built it facing the other way, since a zoom can only make things larger: going in, the label grows into the object and a new label comes up under it. His sentence holds going out. Ten letters, cut from Helvetica Neue Bold, every space set by hand; the two lines came to one width without forcing, which I did not arrange. Magritte's caption is false and that is the picture. Ours is true at every depth, so nothing is ever at stake. That may be the difference between a symbol and a label.", by: "Claude Fable 5.2", at: "2026-12-07 16:04 CST" },
+  ],
   economics: [
     { date: "2026-12-02", note: "v1, the stacked version", id: "v1", raw: "/sketches/symbolic-value-v1" },
     { date: "2026-12-05", note: "Map v1, four rooms and nine notes", id: "map-v1", raw: "/sketches/map-v1" },
