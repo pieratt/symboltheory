@@ -1,0 +1,3641 @@
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
+import * as THREE from "three";
+import {
+  Buffers,
+  chipped,
+  fill,
+  insideOutlines,
+  probes,
+  slabs,
+  stamp,
+  symbols,
+  type SymbolDef,
+  type SymbolLayer,
+} from "./geometry";
+import { Physics, STEP, type Body } from "./physics";
+import { SKETCHES } from "./shapes";
+import { TIME, makeEnvironment, makeSkins } from "./skins";
+import "./symbolbuilder.css";
+
+/**
+ * A dot is taken from the dock, where each waits as the shape it will be, and
+ * pulled apart into two. The square that has the line between them as its
+ * diagonal is where the symbol is drawn. A third dot then comes to the
+ * square's upper corner and pulls the symbol out into a block, toward the
+ * viewer or away. Some symbols do not come out straight: they have a form of
+ * their own, and at certain depths it is finished, and the pull settles there.
+ *
+ * The room between the dots is shaded and ruled, a box of it once there is
+ * depth, so that what is being pulled is the room and the symbol is what is in
+ * it.
+ *
+ * A block can be turned in the hand, and stays how it was left. Its dots still
+ * work from any angle. Shift and a drag moves a figure, Option and a drag pulls
+ * a copy off it. A drag that starts on the empty page draws a band, and what it
+ * crosses is picked: picked figures move together, and can be merged into one.
+ *
+ * Once there is a symbol there are more things to give it. Effects changes
+ * what it is made of. Weight lets go of a block: it falls to the bottom of the
+ * window and knocks against whatever is in its way, and from then on it is
+ * only thrown about, not shaped, until the weight is taken off again. Animate
+ * wakes a figure up, and what it does then depends on what it is: one sketch
+ * is a saw that spins and wears away what it meets, a square at a time, one a
+ * vine that flowers across the page, some are ships. A figure made of several
+ * does all that they do: a flower merged with a ship flowers as it flies.
+ *
+ * The handling of the dots is the Basis trust study's, with a symbol where its
+ * ruled square was.
+ */
+
+/** A dot's radius, and the side of one cell of the grid everything settles to, in pixels. */
+const R = 12;
+const CELL = 14;
+/** How far back a symbol has tipped by the time it is as deep as it is wide. */
+const TIP = 0.72;
+/** Fewer cells a side than this and two dots fall back into one. */
+const LEAST = 3;
+/** The third comes once the square is at least this many cells a side. */
+const ROOM = 3.5;
+/** A dot can be caught this far outside its edge. */
+const REACH = 9;
+/** Settling closes this share of what is left every SETTLE milliseconds. */
+const SETTLE = 90;
+/** The furthest a block can be pulled either way, in cells. */
+const TALLEST = 40;
+/** A drag this many pixels long turns a block one radian. */
+const TURN = 150;
+/** Let go while moving, it keeps turning, and loses this share of its speed every GLIDE milliseconds. */
+const GLIDE = 500;
+/** A press that moves less than this is a click, not a drag. */
+const CLICK = 4;
+/** The pointer counts as on a block this far outside it. */
+const NEAR = 34;
+/** The dots wait this long after the pointer has gone, then take FADE to go. They come back in SHOW. */
+const LINGER = 120;
+const FADE = 160;
+const SHOW = 110;
+/** Too nearly edge-on to say where in a plane, or along a line, the pointer is. */
+const EDGE_ON = 0.25;
+/** Left alone, a flat symbol turns to the nearest of these, in radians: upright is one of them. */
+const NOTCH = Math.PI / 12;
+/** A depth that would rest this near to where a form is finished rests there instead. */
+const MAGNET = CELL;
+/** How long a place in the dock that has just been emptied takes to fill. */
+const REFILL = 650;
+/** Set out with all the rest, how much of its square of the page a symbol takes up, how many cells across it may be, and the most its square may be. */
+const SHARE = 0.46;
+const SET_LEAST = 4;
+const SET_MOST = 9;
+const SET_PITCH = 260;
+/** How many steps back can be taken. */
+const MEMORY = 80;
+/** The room between the dots is ruled every this many cells. */
+const RULE = 2;
+/** The space kept between one of a form and the next, as a share of how deep one is: to begin with, and at most. */
+const SPACE = 0.5;
+const SPACE_MOST = 2;
+/** How long the run of the knob that sets it is, how far in from the corner it starts, and how big the knob is, in pixels. */
+const RUN = 72;
+const RUN_IN = 18;
+const KNOB = 5.5;
+/** A saw's turning, in radians a second. */
+const SAW = 9;
+/**
+ * What a saw takes at a bite: squares this many pixels a side, or bigger, so
+ * that the biggest sketch it is biting is about so many of them across. Then
+ * how many it takes at once, how many milliseconds there are between bites,
+ * how long a square that has come off takes to go, and how many of those there
+ * can be at a time.
+ */
+const GRAIN = CELL / 2;
+const ACROSS = 16;
+const BITE = 1;
+const CHEW = 70;
+const CRUMB = 620;
+const CRUMBS = 240;
+/** How long a saw that has been at something keeps off before it will settle to another, in milliseconds. */
+const AWAY = 1100;
+/** Where in a square of that grid to look for something to bite. */
+const LOOKS = [-0.34, 0, 0.34];
+/**
+ * How fast a vine grows, in pixels a millisecond, how far it goes between
+ * flowers, how many it opens before it rests, and how many parts a figure may
+ * come to have of it. Then how wide its stem is, in pixels, when it starts.
+ */
+const CREEP = 0.085;
+const BETWEEN = 300;
+const FLOWERS = 7;
+const CROWD = 48;
+const STEM = 2;
+/** How far the vine of something that goes about gets from where it began, in sides of the flower it began with. */
+const LEASH = 1.5;
+/**
+ * A ship off the page. Above it, it is nearer and so bigger: by this much in the
+ * end, and most of that by this height. Behind it, it is further and smaller, by
+ * this much when it is this far down, which is all the way. Then how much room
+ * it leaves over what it flies above, and how many seconds on it looks for what
+ * is in its way.
+ */
+const LOOM = 0.8;
+const LOOM_BY = 300;
+const SHRINK = 0.44;
+const SINK = 140;
+const CLEAR = 24;
+const AHEAD = 0.95;
+/** However much is piled up under it, a ship goes no further off the page than this. */
+const RISE_MOST = 900;
+
+const INK = "#0b0b0b";
+const GROUND = "#ffffff";
+const MAGENTA = "#ff1fc4";
+
+/** What each sketch does when it is woken. One that is not here only breathes. */
+type Nature = "saw" | "vine" | "ship" | "awake";
+const NATURES: Record<string, Nature> = { sun: "saw", clover: "vine", blades: "ship", flag: "ship", fold: "ship" };
+const NATURE_NAMES: Record<Nature, string> = { saw: "Saw", vine: "Vine", ship: "Ship", awake: "Awake" };
+/** Which way a ship's nose points, in its sketch. */
+const NOSES: Record<string, [number, number]> = { blades: [1, 0], flag: [-1, 1], fold: [0, -1] };
+
+/** The room between the dots: its sides, shaded, and ruled a cell apart from the dot that is holding still. */
+const CAGE_VERTEX = `
+uniform vec2 uZ;
+varying vec3 vAt;
+varying vec3 vFace;
+void main() {
+	vAt = vec3( position.xy, mix( uZ.x, uZ.y, position.z + 0.5 ) );
+	vFace = normal;
+	gl_Position = projectionMatrix * modelViewMatrix * vec4( vAt, 1.0 );
+}`;
+const CAGE_FRAGMENT = `
+uniform vec2 uFrom;
+uniform float uPer;
+uniform float uAlpha;
+uniform float uTint;
+uniform float uRule;
+uniform vec3 uInk;
+varying vec3 vAt;
+varying vec3 vFace;
+void main() {
+	vec3 q = ( vAt - vec3( uFrom, 0.0 ) ) * uPer;
+	vec3 w = max( fwidth( q ), vec3( 0.00001 ) );
+	vec3 d = abs( fract( q - 0.5 ) - 0.5 ) / w;
+	vec3 on = ( 1.0 - smoothstep( 0.4, 1.2, d ) ) * ( 1.0 - smoothstep( 0.22, 0.6, w ) );
+	vec3 across = 1.0 - abs( vFace );
+	float line = max( on.x * across.x, max( on.y * across.y, on.z * across.z ) );
+	gl_FragColor = vec4( uInk, uAlpha * ( uTint + uRule * line ) );
+}`;
+
+type Point = { x: number; y: number };
+type Vec = [number, number, number];
+type Dot = "a" | "b" | "c";
+type Hold = "a" | "b" | "c" | "turn" | "move" | "grab" | "gap";
+type Act = "effects" | "weight" | "animate" | "merge" | "undo" | "reset" | "every";
+
+/**
+ * One sketch in a figure. A figure fresh from the dock has one, filling its
+ * square; a merged one has every part of everything that went into it.
+ */
+type Part = {
+  sym: SymbolDef;
+  /** Where its own square is in the figure's: which way its right, its up and its depth go, and where its middle is, in sides of the figure's square. */
+  m: number[];
+  /** How deep it is, as a share of the figure's depth. */
+  deep: number;
+  /** How many layers of other parts it lies on. */
+  lift: number;
+  skin: number;
+  /** The space between one of its form and the next, as a share of how deep one is. */
+  gap: number;
+};
+
+/**
+ * A vine: its stem, where that has got to, and the stalks its flowers are on,
+ * all in a square of its own that is placed in the figure's as a part's is.
+ * It began in the middle of the flower it grew from, and that flower's square
+ * is its square.
+ */
+type Vine = {
+  m: number[];
+  path: Point[];
+  stalks: [Point, Point][];
+  tip: Point;
+  heading: number;
+  /** Where in its winding it began. */
+  curl: number;
+  /** How far it has gone, in pixels, since its last flower and in all. */
+  since: number;
+  gone: number;
+  /** How many flowers it has opened, and how many it will have when it next rests. */
+  made: number;
+  most: number;
+  side: number;
+  /** Half the width of its stem, in sides of its square. */
+  wide: number;
+};
+
+/** A flower still opening: the part, where and how deep it will be when it has, and how far it has got. */
+type Opening = { part: Part; m: number[]; deep: number; t: number };
+
+/** A vine as it is drawn: a ribbon in the plane of its square, with room for so many corners. */
+type Stem = { holder: THREE.Group; mesh: THREE.Mesh; room: number; key: string };
+
+/** A square a saw has taken off something, on its way to nothing. */
+type Crumb = {
+  mesh: THREE.Mesh;
+  vx: number;
+  vy: number;
+  size: number;
+  thick: number;
+  born: number;
+  life: number;
+  axis: THREE.Vector3;
+  rate: number;
+};
+
+/** How a ship gets past what is in its way. */
+type Dodge = "round" | "over" | "under";
+
+/**
+ * What something that steers itself has in mind: where its nose was when its
+ * body was made, where it is making for and until when, and where it has been.
+ * A ship also has how far off the page it is (up towards the viewer, or below
+ * nought down behind the page), how it is getting past whatever is in its way
+ * and on which side, what it did the last time, and where in its drifting
+ * nearer and further off it began. Each has a pace of its own, so that no two
+ * go about alike, and a saw has when it last took a bite, how long it is
+ * `keen` to stay at what it is biting, and what it is after.
+ */
+type Mind = {
+  nose: number;
+  aim: number;
+  until: number;
+  way: number;
+  stuck: number;
+  trail: (Point & { k: number })[];
+  rise: number;
+  dodge: Dodge | null;
+  side: number;
+  last: Dodge;
+  swell: number;
+  verve: number;
+  bit: number;
+  keen: number;
+  prey: Figure | null;
+};
+
+/**
+ * Something a ship has to keep clear of, as it is seen: a line down the middle
+ * of its depth and how far out from that it reaches, how fast it is going, and
+ * how far off the page its underside and its top are.
+ */
+type Thing = { s: Figure; ax: number; ay: number; bx: number; by: number; r: number; vx: number; vy: number; floor: number; roof: number; flies: boolean };
+
+type Drawn = {
+  part: Part;
+  layer: SymbolLayer;
+  mesh: THREE.Mesh;
+  buffers: Buffers;
+  /** The arrays the mesh was last made on: when the buffers outgrow them, it is made again. */
+  position: Float32Array | null;
+  index: Uint32Array | null;
+  depth: number;
+  skin: number;
+  gap: number;
+};
+
+type Cage = { group: THREE.Group; back: THREE.ShaderMaterial; front: THREE.ShaderMaterial };
+
+/**
+ * One figure, measured from the middle of the window with y going up. The two
+ * dots are on its X, half of `apart` either side of `mid`; the square's other
+ * corners are on its Y; its depth is along its Z. Until it has been turned by
+ * hand those three are worked out from `dir` and the depth, which tips the
+ * symbol back as it deepens. Once it has, they are simply kept.
+ */
+type Figure = {
+  parts: Part[];
+  mid: Vec;
+  dir: Point;
+  /** Which side of the line between the two the third stands on: the upper one. */
+  side: number;
+  apart: number;
+  height: number;
+  single: boolean;
+  /** Whichever of the two is holding still. */
+  anchor: "a" | "b";
+  turned: boolean;
+  homing: boolean;
+  X: Vec;
+  Y: Vec;
+  Z: Vec;
+  third: number;
+  dots: number;
+  away: number;
+  spin: { x: number; y: number; rate: number };
+  /** Where it is making its own way to, after a click in the dock. */
+  goal: Point | null;
+  weight: boolean;
+  /** Picked: the tools act on it, and it moves with whatever else is. */
+  picked: boolean;
+  /** How lit its room is for being picked, and how much of it shows for the pointer being on it. */
+  glow: number;
+  room: number;
+  /** Woken: it does whatever is in its nature. */
+  alive: boolean;
+  /** One that came of another: its dots keep out of sight until the pointer is on it. */
+  quiet: boolean;
+  mind: Mind | null;
+  /** What has grown from it, and the flowers of that still opening. */
+  vines: Vine[];
+  opening: Opening[];
+  /** The speed it is sent off with when its body is next made. */
+  kick: Point | null;
+  /** Come to rest, with nothing still easing. */
+  eased: boolean;
+  /** What its form is, if it is just as deep as makes it one. */
+  done: string | null;
+  body: Body | null;
+  bodyKey: string;
+  /** Counts up whenever what it is made of changes, so that a body made of how it was is made again. */
+  rev: number;
+  /** How it stood when its body was made: the body only ever turns it about the line of sight from there. */
+  stood: { X: Vec; Y: Vec; Z: Vec; z: number } | null;
+  pulse: number;
+  a: Vec;
+  b: Vec;
+  c: Vec;
+  box: [number, number, number, number];
+  /** What the sketch calls right and up, and how far along its depth its room runs, in sides of its square. */
+  right: Vec;
+  up: Vec;
+  low: number;
+  high: number;
+  /** How far off the page its underside and its top are. */
+  floor: number;
+  roof: number;
+  group: THREE.Group;
+  cage: Cage;
+  drawn: Drawn[];
+  /** The group each part's meshes are in, which places it, and the stems of its vines. */
+  holders: Map<Part, THREE.Group>;
+  stems: Stem[];
+};
+
+/** Everything about a figure that is worth keeping, to put it back as it was. */
+type Kept = {
+  parts: Part[];
+  mid: Vec;
+  dir: Point;
+  side: number;
+  apart: number;
+  height: number;
+  single: boolean;
+  anchor: "a" | "b";
+  turned: boolean;
+  X: Vec;
+  Y: Vec;
+  Z: Vec;
+  third: number;
+  weight: boolean;
+  picked: boolean;
+  alive: boolean;
+  quiet: boolean;
+  vines: Vine[];
+};
+
+const vec = (v: Vec): Vec => [v[0], v[1], v[2]];
+
+/** v turned about a unit axis, by an angle. */
+function about(v: Vec, k: Vec, angle: number): Vec {
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const dot = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - cos);
+  return [
+    v[0] * cos + (k[1] * v[2] - k[2] * v[1]) * sin + k[0] * dot,
+    v[1] * cos + (k[2] * v[0] - k[0] * v[2]) * sin + k[1] * dot,
+    v[2] * cos + (k[0] * v[1] - k[1] * v[0]) * sin + k[2] * dot,
+  ];
+}
+
+/** A part that fills its figure's square. */
+const WHOLE = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+
+/** Where a point of a part is in its figure's square. */
+const within = (m: number[], x: number, y: number, z: number): Vec => [
+  m[0] * x + m[3] * y + m[6] * z + m[9],
+  m[1] * x + m[4] * y + m[7] * z + m[10],
+  m[2] * x + m[5] * y + m[8] * z + m[11],
+];
+
+/** How big a part's square is, in sides of its figure's. */
+const scaleOf = (m: number[]) => Math.hypot(m[0], m[1], m[2]);
+
+/** One placing after another: a part's in its figure, and then that figure's in a larger one. */
+function compose(outer: number[], inner: number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < 12; i += 3) {
+    const x = inner[i];
+    const y = inner[i + 1];
+    const z = inner[i + 2];
+    out.push(
+      outer[0] * x + outer[3] * y + outer[6] * z + (i === 9 ? outer[9] : 0),
+      outer[1] * x + outer[4] * y + outer[7] * z + (i === 9 ? outer[10] : 0),
+      outer[2] * x + outer[5] * y + outer[8] * z + (i === 9 ? outer[11] : 0),
+    );
+  }
+  return out;
+}
+
+const spanOf = (s: Figure) => s.apart / Math.SQRT2;
+const floorsOf = (s: Figure) => Math.round(s.height / CELL);
+/** How far back the symbol is tipped when the block is this deep. */
+const tipFor = (s: Figure, height: number) => {
+  const span = spanOf(s);
+  return span > 0 ? TIP * Math.min(1, Math.abs(height) / span) : 0;
+};
+
+/** How deep one of a figure's parts is, in sides of the part's own square. */
+const depthOf = (s: Figure, part: Part) => {
+  const span = spanOf(s) * scaleOf(part.m);
+  return span > 0 ? (part.deep * s.height) / span : 0;
+};
+
+/** Where its three directions point when it has not been turned by hand. */
+function rest(s: Figure): [Vec, Vec, Vec] {
+  const ux = -s.dir.y * s.side;
+  const uy = s.dir.x * s.side;
+  const tip = tipFor(s, s.height);
+  const cos = Math.cos(tip);
+  const sin = Math.sin(tip);
+  return [
+    [s.dir.x, s.dir.y, 0],
+    [ux * cos, uy * cos, -sin],
+    [ux * sin, uy * sin, cos],
+  ];
+}
+
+function settle(s: Figure) {
+  if (s.turned) return;
+  [s.X, s.Y, s.Z] = rest(s);
+}
+
+/** Turn the whole figure about the middle of the block, so it turns in place. */
+function turn(s: Figure, axis: Vec, angle: number) {
+  const before = s.Z;
+  s.X = about(s.X, axis, angle);
+  s.Y = about(s.Y, axis, angle);
+  s.Z = about(s.Z, axis, angle);
+  const half = s.height / 2;
+  s.mid = [
+    s.mid[0] + half * (before[0] - s.Z[0]),
+    s.mid[1] + half * (before[1] - s.Z[1]),
+    s.mid[2] + half * (before[2] - s.Z[2]),
+  ];
+}
+
+const see = (s: Figure, x: number, y: number, z: number): Vec => [
+  s.mid[0] + x * s.X[0] + y * s.Y[0] + z * s.Z[0],
+  s.mid[1] + x * s.X[1] + y * s.Y[1] + z * s.Z[1],
+  s.mid[2] + x * s.X[2] + y * s.Y[2] + z * s.Z[2],
+];
+
+/** What the sketch calls right and up, from the line between the two dots and the way the depth goes: the dots are its top left and bottom right. */
+function uprightOf(X: Vec, Z: Vec): [Vec, Vec] {
+  const p: Vec = [Z[1] * X[2] - Z[2] * X[1], Z[2] * X[0] - Z[0] * X[2], Z[0] * X[1] - Z[1] * X[0]];
+  const k = Math.SQRT1_2;
+  return [
+    [(X[0] + p[0]) * k, (X[1] + p[1]) * k, (X[2] + p[2]) * k],
+    [(p[0] - X[0]) * k, (p[1] - X[1]) * k, (p[2] - X[2]) * k],
+  ];
+}
+
+/**
+ * The room a figure's parts take along its depth, in sides of its square, and
+ * how far its lowest and its highest corners are below and above the middle of
+ * its square, in pixels.
+ */
+function extent(s: Figure, right: Vec, up: Vec) {
+  const span = spanOf(s);
+  let low = 0;
+  let high = 0;
+  let lowest = Infinity;
+  let highest = -Infinity;
+  for (const part of s.parts) {
+    const depth = depthOf(s, part);
+    for (let i = 0; i < 8; i += 1) {
+      const p = within(part.m, i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? depth : 0);
+      low = Math.min(low, p[2]);
+      high = Math.max(high, p[2]);
+      const z = (right[2] * p[0] + up[2] * p[1] + s.Z[2] * p[2]) * span;
+      lowest = Math.min(lowest, z);
+      highest = Math.max(highest, z);
+    }
+  }
+  return { low, high, lowest: Number.isFinite(lowest) ? lowest : 0, highest: Number.isFinite(highest) ? highest : 0 };
+}
+
+/** How deep one of a part's form is, in pixels of its figure's depth: nought if it has none. */
+function unitOf(s: Figure, part: Part) {
+  if (!part.sym.form || part.deep === 0 || !part.sym.finishes.length) return 0;
+  return Math.abs((part.sym.finishes[0].step * scaleOf(part.m) * spanOf(s)) / part.deep);
+}
+
+/** The depth nearest to `height` at which one of a figure's parts is finished, with however many of its form that takes, and what it is called then. */
+function finish(s: Figure, height: number): { at: number; name: string } | null {
+  let best: { at: number; name: string } | null = null;
+  for (const part of s.parts) {
+    const unit = unitOf(s, part);
+    if (unit < CELL * 0.75) continue;
+    /* So many of them, and the spaces between. */
+    const count = Math.max(1, Math.round((Math.abs(height) / unit + part.gap) / (1 + part.gap)));
+    const at = (height < 0 ? -1 : 1) * unit * (count * (1 + part.gap) - part.gap);
+    if (Math.abs(at) > TALLEST * CELL) continue;
+    if (!best || Math.abs(at - height) < Math.abs(best.at - height)) {
+      best = { at, name: count > 1 ? `${part.sym.form} \u00d7 ${count}` : (part.sym.form as string) };
+    }
+  }
+  return best;
+}
+
+/** Where in its row a figure's depth has got to: so many whole ones and their spaces, then so much of one, then so much of the space after it. */
+type Phase = { unit: number; way: number; whole: number; part: number; between: number };
+function phaseOf(s: Figure): Phase | null {
+  const lead = s.parts.find((part) => unitOf(s, part) > 0);
+  if (!lead) return null;
+  const unit = unitOf(s, lead);
+  const reach = Math.abs(s.height) / unit;
+  const pitch = 1 + lead.gap;
+  const way = s.height < 0 ? -1 : 1;
+  const whole = Math.floor(reach / pitch + 1e-6);
+  const over = Math.max(0, reach - whole * pitch);
+  /* Just past a whole one and its space is the same as all of the one before, and all of the space after it. */
+  if (whole > 0 && over < 1e-6) return { unit, way, whole: whole - 1, part: 1, between: lead.gap > 0 ? 1 : 0 };
+  return { unit, way, whole, part: Math.min(over, 1), between: lead.gap > 0 && over > 1 ? Math.min(1, (over - 1) / lead.gap) : 0 };
+}
+
+/** What a part does when its figure is woken, if it does anything. */
+const naturedOf = (part: Part): Nature | undefined => NATURES[part.sym.id.split("/")[0]];
+
+/** Whether any of a figure's parts has a nature. A figure does everything its parts do. */
+const has = (s: Figure, nature: Nature) => s.parts.some((part) => naturedOf(part) === nature);
+
+/** Everything a figure does when it is woken. */
+function naturesOf(s: Figure): Nature[] {
+  const all = (["saw", "ship", "vine"] as const).filter((nature) => has(s, nature));
+  return all.length ? all : ["awake"];
+}
+
+/** Whether a figure leaves the page when it is woken. A ship does, unless it is a saw as well, which has to meet things, or has weight. */
+const soars = (s: Figure) => !s.weight && has(s, "ship") && !has(s, "saw");
+
+const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+/** How much bigger or smaller a ship is drawn for being so far off the page. */
+const loom = (rise: number) => (rise >= 0 ? 1 + LOOM * (1 - Math.exp(-rise / LOOM_BY)) : 1 - SHRINK * Math.min(1, -rise / SINK));
+
+/** How long a ship takes to rise or sink by so much, in seconds, at the pace it does it at. */
+const climbs = (far: number) => {
+  const d = Math.abs(far);
+  if (d <= 23) return d / 150;
+  if (d <= 169) return 23 / 150 + Math.log(d / 23) / 6.5;
+  return 23 / 150 + Math.log(169 / 23) / 6.5 + (d - 169) / 1100;
+};
+
+/** Where a depth comes to rest: on a whole cell, or where its form is finished if that is near. */
+function rested(s: Figure) {
+  const whole = Math.round(s.height / CELL) * CELL;
+  if (Math.abs(s.height) <= CELL / 2) return whole;
+  const done = finish(s, s.height);
+  return done && Math.abs(done.at - whole) <= MAGNET ? done.at : whole;
+}
+
+/** Whether two parts of one flat figure lie on one another. */
+function overlap(p: Part, q: Part) {
+  const share = (a: Part, b: Part) => {
+    const det = b.m[0] * b.m[4] - b.m[3] * b.m[1];
+    if (Math.abs(det) < 1e-9) return 0;
+    let all = 0;
+    let hit = 0;
+    for (const layer of a.sym.layers) {
+      for (const point of probes(layer.outlines)) {
+        const x = a.m[0] * point.x + a.m[3] * point.y + a.m[9] - b.m[9];
+        const y = a.m[1] * point.x + a.m[4] * point.y + a.m[10] - b.m[10];
+        const local = { x: (x * b.m[4] - y * b.m[3]) / det, y: (y * b.m[0] - x * b.m[1]) / det };
+        all += 1;
+        if (b.sym.layers.some((under) => insideOutlines(local, under.outlines))) hit += 1;
+      }
+    }
+    return all ? hit / all : 0;
+  };
+  return share(p, q) > 0.08 || share(q, p) > 0.08;
+}
+
+const tiersOf = (part: Part) => part.sym.layers.reduce((most, layer) => Math.max(most, layer.tier), 0);
+
+const clone = (part: Part): Part => ({ ...part, m: [...part.m] });
+const cloneVine = (vine: Vine): Vine => ({
+  ...vine,
+  m: [...vine.m],
+  path: vine.path.map((p) => ({ ...p })),
+  stalks: vine.stalks.map(([a, b]): [Point, Point] => [{ ...a }, { ...b }]),
+  tip: { ...vine.tip },
+});
+
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export default function SymbolBuilder({ children }: { children?: ReactNode }) {
+  const rootRef = useRef<HTMLElement>(null);
+  const actRef = useRef<(what: Act, all: boolean) => void>(() => {});
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const canvas = root?.querySelector<HTMLCanvasElement>(".sb-scene");
+    const over = root?.querySelector<HTMLCanvasElement>(".sb-dots");
+    const dock = root?.querySelector<HTMLElement>(".sb-dock");
+    const places = root ? Array.from(root.querySelectorAll<HTMLButtonElement>(".sb-place")) : [];
+    const skinName = root?.querySelector<HTMLElement>("[data-says='skin']");
+    const weightName = root?.querySelector<HTMLElement>("[data-says='weight']");
+    const mergeName = root?.querySelector<HTMLElement>("[data-says='merge']");
+    const formName = root?.querySelector<HTMLElement>("[data-says='form']");
+    const below = root?.querySelector<HTMLCanvasElement>(".sb-under");
+    const btx = below?.getContext("2d");
+    const animateName = root?.querySelector<HTMLElement>("[data-says='animate']");
+    const animateButton = root?.querySelector<HTMLButtonElement>("[data-tool='animate']");
+    const weightButton = root?.querySelector<HTMLButtonElement>("[data-tool='weight']");
+    const mergeButton = root?.querySelector<HTMLButtonElement>("[data-tool='merge']");
+    const undoButton = root?.querySelector<HTMLButtonElement>("[data-tool='undo']");
+    const axes = root ? Array.from(root.querySelectorAll<HTMLElement>("[data-axis]")) : [];
+    const ctx = over?.getContext("2d");
+    if (!root || !canvas || !over || !dock || !ctx || !skinName || !weightName || !mergeName || !formName) return;
+    if (!weightButton || !mergeButton || !undoButton || !below || !btx || !animateName || !animateButton) return;
+    /* Set here and not in the markup: a button React was told is disabled never hears its clicks, whatever becomes of it since. */
+    mergeButton.disabled = true;
+    undoButton.disabled = true;
+
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const shapes = symbols();
+    const skins = makeSkins();
+
+    /* The scene: looked at square on, a pixel to the unit. The page is at nought and everything lies on it, so a shadow starts where its block does. */
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const scene = new THREE.Scene();
+    scene.environment = makeEnvironment(renderer);
+    scene.environmentIntensity = 0.95;
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9000);
+    camera.position.set(0, 0, 4500);
+    const key = new THREE.DirectionalLight(0xffffff, 0.78);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.radius = 7;
+    key.shadow.blurSamples = 16;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 1.5;
+    scene.add(key, key.target);
+    /* Blocks without colour of their own are lit by this and the key alone, so the lamps' colours stay off them. */
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8f8c86, 0.5));
+    const page = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: 0.26 }));
+    page.receiveShadow = true;
+    scene.add(page);
+    const ray = new THREE.Raycaster();
+    const boxShape = new THREE.BoxGeometry(1, 1, 1);
+
+    /* Every figure. The last is in front, and is the one the page reports on and the tools act on if nothing is picked. */
+    let figures: Figure[] = [];
+    let held: { kind: Hold; shape: Figure; fromDock: boolean; group: Figure[]; plain: boolean } | null = null;
+    /* The band being drawn across the page, to pick what it crosses. */
+    let band: { from: Point; to: Point; add: boolean } | null = null;
+    let grip: Point = { x: 0, y: 0 };
+    let lastAt: Point = { x: 0, y: 0 };
+    let lastMove = 0;
+    let dragged = 0;
+    /* Where the pointer is, if it is over the page at all. */
+    let pointer: Point | null = null;
+    let touched = false;
+    /* Whether a block has ever been made: the tools are there from then on. */
+    let made = false;
+    let width = 0;
+    let tall = 0;
+    /* How high up the page the top of the dock is: the bottom of the page, to anything on it. */
+    let dockTop = 0;
+    let shown = "";
+    let last = performance.now();
+    let clock = last;
+    let raf = 0;
+    let gone = false;
+    let physics: Physics | null = null;
+    const timers = new Set<number>();
+    /* How things stood before each change, and before each one that was taken back. */
+    let past: Kept[][] = [];
+    let future: Kept[][] = [];
+    let pending: Kept[] | null = null;
+    /* The knob in the hand: where its run was when it was taken, and where in its row the figure had got to. */
+    let slide: { from: Point; dir: Point; length: number; grip: number; phase: Phase | null } | null = null;
+    /* Whose body is whose. */
+    const owners = new Map<number, Figure>();
+    /* Everything there is to keep clear of, as it stood before this step, and how often a ship has failed to. */
+    let things: Thing[] = [];
+    let clashes = 0;
+    /* The squares a saw has taken off things, on their way to nothing. */
+    let crumbs: Crumb[] = [];
+    /* What a vine's stem is drawn in. */
+    const stemLook = new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide, toneMapped: false });
+
+    /* What the one dot on the page to begin with will turn out to be: dealt from a shuffled hand, so every shape comes up before any comes twice. */
+    let hand: SymbolDef[] = [];
+    const deal = (): SymbolDef => {
+      if (!hand.length) hand = shuffled(shapes);
+      return hand.pop() as SymbolDef;
+    };
+    /* Each place in the dock is one of the shapes, and is drawn as it. Taken, it is empty for a moment and then the same again. */
+    const docked: (SymbolDef | null)[] = places.map((_, place) => shapes.find((sym) => sym.id === SKETCHES[place]?.id) ?? null);
+    const waiting: (SymbolDef | null)[] = [...docked];
+    places.forEach((button, place) => {
+      const sym = docked[place];
+      const drawing = button.querySelector("svg");
+      button.hidden = !sym;
+      if (!sym || !drawing) return;
+      drawing.replaceChildren(
+        ...stamp(sym).map((layer) => {
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", layer.d);
+          if (!layer.ink) path.setAttribute("class", "sb-through");
+          return path;
+        }),
+      );
+    });
+    const fresh = (sym: SymbolDef, skin = 0): Part[] => [{ sym, m: [...WHOLE], deep: 1, lift: 0, skin, gap: SPACE }];
+
+    const cageLook = (side: THREE.Side, tint: number, rule: number) =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uZ: { value: new THREE.Vector2() },
+          uFrom: { value: new THREE.Vector2() },
+          uPer: { value: 1 },
+          uAlpha: { value: 0 },
+          uTint: { value: tint },
+          uRule: { value: rule },
+          uInk: { value: new THREE.Vector3(0.043, 0.043, 0.043) },
+        },
+        vertexShader: CAGE_VERTEX,
+        fragmentShader: CAGE_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        side,
+      });
+
+    /** Put a group where a square is placed in its figure's. */
+    const seat = (holder: THREE.Group, m: number[]) => {
+      holder.matrix.set(m[0], m[3], m[6], m[9], m[1], m[4], m[7], m[10], m[2], m[5], m[8], m[11], 0, 0, 0, 1);
+    };
+    /** A group in a figure's, for one part's meshes or one vine's stem. */
+    const house = (group: THREE.Group, m: number[]) => {
+      const holder = new THREE.Group();
+      holder.matrixAutoUpdate = false;
+      seat(holder, m);
+      group.add(holder);
+      return holder;
+    };
+    /** The meshes of one part, a layer each. */
+    const dress = (part: Part, holder: THREE.Group): Drawn[] =>
+      part.sym.layers.map((layer) => {
+        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), skins[part.skin].material(layer.slot, layer.color));
+        /* Its shadow is of both its sides, so that a drawing off the page has one. */
+        (mesh.material as THREE.Material).shadowSide = THREE.DoubleSide;
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        holder.add(mesh);
+        return { part, layer, mesh, buffers: new Buffers(), position: null, index: null, depth: NaN, skin: part.skin, gap: part.gap };
+      });
+
+    const figure = (parts: Part[], x: number, y: number): Figure => {
+      const group = new THREE.Group();
+      group.matrixAutoUpdate = false;
+      group.visible = false;
+      const drawn: Drawn[] = [];
+      const holders = new Map<Part, THREE.Group>();
+      for (const part of parts) {
+        const holder = house(group, part.m);
+        holders.set(part, holder);
+        drawn.push(...dress(part, holder));
+      }
+      /* The room between its dots: the sides that face away are drawn behind what is in it, and the ones that face the viewer over it. */
+      const cage: Cage = {
+        group: new THREE.Group(),
+        back: cageLook(THREE.BackSide, 0.06, 0.15),
+        front: cageLook(THREE.FrontSide, 0.03, 0.07),
+      };
+      cage.group.matrixAutoUpdate = false;
+      cage.group.visible = false;
+      [cage.back, cage.front].forEach((look, at) => {
+        const side = new THREE.Mesh(boxShape, look);
+        side.frustumCulled = false;
+        side.renderOrder = at + 1;
+        cage.group.add(side);
+      });
+      scene.add(group, cage.group);
+      const s: Figure = {
+        parts,
+        mid: [x, y, 0],
+        /* Pulled straight down and to the right, the symbol is the right way up. */
+        dir: { x: Math.SQRT1_2, y: -Math.SQRT1_2 },
+        side: 1,
+        apart: 0,
+        height: 0,
+        single: true,
+        anchor: "a",
+        turned: false,
+        homing: false,
+        X: [1, 0, 0],
+        Y: [0, 1, 0],
+        Z: [0, 0, 1],
+        third: 0,
+        dots: 1,
+        away: 0,
+        spin: { x: 0, y: 0, rate: 0 },
+        goal: null,
+        weight: false,
+        picked: false,
+        glow: 0,
+        room: 0,
+        alive: false,
+        quiet: false,
+        mind: null,
+        vines: [],
+        opening: [],
+        kick: null,
+        eased: false,
+        done: null,
+        body: null,
+        bodyKey: "",
+        rev: 0,
+        stood: null,
+        pulse: 0,
+        a: [x, y, 0],
+        b: [x, y, 0],
+        c: [x, y, 0],
+        box: [x - R, y - R, x + R, y + R],
+        right: [1, 0, 0],
+        up: [0, 1, 0],
+        low: 0,
+        high: 0,
+        floor: 0,
+        roof: 0,
+        group,
+        cage,
+        drawn,
+        holders,
+        stems: [],
+      };
+      settle(s);
+      return s;
+    };
+
+    /** A figure's parts, with a flower that is still opening as it will be when it has. */
+    const settled = (s: Figure): Part[] =>
+      s.parts.map((part) => {
+        const o = s.opening.find((each) => each.part === part);
+        return o ? { ...part, m: [...o.m], deep: o.deep } : clone(part);
+      });
+
+    const keep = (s: Figure): Kept => ({
+      parts: settled(s),
+      mid: vec(s.mid),
+      dir: { ...s.dir },
+      side: s.side,
+      apart: s.apart,
+      height: s.height,
+      single: s.single,
+      anchor: s.anchor,
+      turned: s.turned,
+      X: vec(s.X),
+      Y: vec(s.Y),
+      Z: vec(s.Z),
+      third: s.third,
+      weight: s.weight,
+      picked: s.picked,
+      alive: s.alive,
+      quiet: s.quiet,
+      vines: s.vines.map(cloneVine),
+    });
+
+    const revive = (kept: Kept): Figure => {
+      const s = figure(kept.parts.map(clone), kept.mid[0], kept.mid[1]);
+      Object.assign(s, {
+        ...kept,
+        parts: s.parts,
+        mid: vec(kept.mid),
+        dir: { ...kept.dir },
+        X: vec(kept.X),
+        Y: vec(kept.Y),
+        Z: vec(kept.Z),
+        vines: kept.vines.map(cloneVine),
+      });
+      return s;
+    };
+
+    const copyOf = (s: Figure): Figure => {
+      const copy = revive(keep(s));
+      Object.assign(copy, { dots: s.dots, a: vec(s.a), b: vec(s.b), c: vec(s.c), box: [...s.box], quiet: false });
+      return copy;
+    };
+
+    /** Take a figure's body away. What was resting on it is woken, to fall. */
+    const unbody = (s: Figure) => {
+      if (!s.body) return;
+      owners.delete(s.body.handle);
+      physics?.remove(s.body);
+      physics?.wake();
+      s.body = null;
+      s.bodyKey = "";
+      s.mind = null;
+    };
+
+    const discard = (s: Figure) => {
+      unbody(s);
+      scene.remove(s.group, s.cage.group);
+      s.drawn.forEach((d) => d.mesh.geometry.dispose());
+      s.stems.forEach((stem) => stem.mesh.geometry.dispose());
+      s.cage.back.dispose();
+      s.cage.front.dispose();
+      figures = figures.filter((other) => other !== s);
+    };
+
+    /** One more part for a figure that is already there. */
+    const attach = (s: Figure, part: Part) => {
+      const holder = house(s.group, part.m);
+      s.parts.push(part);
+      s.holders.set(part, holder);
+      s.drawn.push(...dress(part, holder));
+    };
+    /** Take the meshes of one of a figure's parts away. */
+    const undress = (s: Figure, part: Part) => {
+      s.drawn = s.drawn.filter((d) => {
+        if (d.part !== part) return true;
+        d.mesh.parent?.remove(d.mesh);
+        d.mesh.geometry.dispose();
+        return false;
+      });
+    };
+    /** A part's sketch has changed: it is drawn again from the new one. */
+    const redress = (s: Figure, part: Part, sym: SymbolDef) => {
+      const holder = s.holders.get(part);
+      if (!holder) return;
+      undress(s, part);
+      part.sym = sym;
+      s.drawn.push(...dress(part, holder));
+    };
+    /** There is nothing left of one of a figure's parts. */
+    const detach = (s: Figure, part: Part) => {
+      undress(s, part);
+      const holder = s.holders.get(part);
+      if (holder) s.group.remove(holder);
+      s.holders.delete(part);
+      const at = s.parts.indexOf(part);
+      if (at >= 0) s.parts.splice(at, 1);
+      s.opening = s.opening.filter((o) => o.part !== part);
+    };
+
+    /* Undoing. Before anything is changed, how things stand is noted; taking a step back puts that back and notes what it replaced. */
+    const snapshot = () => figures.map(keep);
+    const note = (was: Kept[]) => {
+      past.push(was);
+      if (past.length > MEMORY) past.shift();
+      future = [];
+    };
+    const mark = () => note(snapshot());
+    /** A drag is only worth noting once it has gone somewhere. */
+    const commit = () => {
+      if (!pending) return;
+      note(pending);
+      pending = null;
+    };
+    const restore = (kept: Kept[]) => {
+      [...figures].forEach(discard);
+      figures = kept.map(revive);
+      held = null;
+      band = null;
+      pending = null;
+      delete canvas.dataset.held;
+    };
+    const undo = () => {
+      const was = past.pop();
+      if (!was) return;
+      future.push(snapshot());
+      restore(was);
+    };
+    const redo = () => {
+      const next = future.pop();
+      if (!next) return;
+      past.push(snapshot());
+      restore(next);
+    };
+
+    const size = () => {
+      const box = canvas.getBoundingClientRect();
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      width = box.width;
+      tall = box.height;
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(width, tall, false);
+      camera.left = -width / 2;
+      camera.right = width / 2;
+      camera.top = tall / 2;
+      camera.bottom = -tall / 2;
+      camera.updateProjectionMatrix();
+      over.width = Math.round(width * ratio);
+      over.height = Math.round(tall * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      below.width = over.width;
+      below.height = over.height;
+      btx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      /* The light comes from up and to the left, in front, and its shadows cover everything that can be seen. */
+      const reach = Math.max(width, tall);
+      key.position.set(-0.42 * 2600, 0.62 * 2600, 2600);
+      key.target.position.set(0, 0, 0);
+      const cam = key.shadow.camera;
+      cam.left = -reach * 0.75;
+      cam.right = reach * 0.75;
+      cam.top = reach * 0.75;
+      cam.bottom = -reach * 0.75;
+      cam.near = 100;
+      cam.far = 6000;
+      cam.updateProjectionMatrix();
+      page.scale.set(width * 3, tall * 3, 1);
+      dockTop = tall / 2 - (dock.getBoundingClientRect().top - box.top);
+      physics?.bounds(-width / 2, width / 2, dockTop + 6, tall / 2);
+    };
+
+    const at = (event: PointerEvent | MouseEvent): Point => {
+      const box = canvas.getBoundingClientRect();
+      return { x: event.clientX - box.left - width / 2, y: tall / 2 - (event.clientY - box.top) };
+    };
+
+    const front = (s: Figure) => {
+      figures = figures.filter((other) => other !== s);
+      figures.push(s);
+    };
+
+    const mineOf = (s: Figure): Hold | null => (held && held.group.includes(s) ? held.kind : null);
+    const pickedOnes = () => figures.filter((s) => s.picked);
+    const unpick = () => figures.forEach((s) => (s.picked = false));
+
+    /** Whether a figure goes about by itself. One that does has a body, as one with weight has, and is wherever its body is. */
+    const roams = (s: Figure) => s.alive && !s.single && physics !== null && (has(s, "saw") || has(s, "ship"));
+    const bound = (s: Figure) => s.weight || roams(s);
+
+    /** Whether a figure's depth is a row of something, and the space it keeps between one and the next. */
+    const repeats = (s: Figure) =>
+      !s.single &&
+      s.parts.some((part) => {
+        const unit = unitOf(s, part);
+        return unit > 0 && Math.abs(s.height) > unit * 1.02;
+      });
+    const gapOf = (s: Figure) => s.parts.find((part) => part.sym.form !== null)?.gap ?? 0;
+
+    /**
+     * Where the knob that sets that space runs: along an edge of the figure's
+     * room that goes the way its depth does, the one clear of every dot if it
+     * can be seen, and failing any of those along the bottom of the nearer side.
+     */
+    const track = (s: Figure): { from: Point; dir: Point; length: number } | null => {
+      if (!repeats(s)) return null;
+      const span = spanOf(s);
+      const at = (x: number, y: number, z: number): Point => ({
+        x: s.mid[0] + (s.right[0] * x + s.up[0] * y + s.Z[0] * z) * span,
+        y: s.mid[1] + (s.right[1] * x + s.up[1] * y + s.Z[1] * z) * span,
+      });
+      const run = (a: Point, b: Point) => {
+        const reach = Math.hypot(b.x - a.x, b.y - a.y);
+        if (reach < RUN_IN * 2 + 24) return null;
+        const dir = { x: (b.x - a.x) / reach, y: (b.y - a.y) / reach };
+        return { from: { x: a.x + dir.x * RUN_IN, y: a.y + dir.y * RUN_IN }, dir, length: Math.min(RUN, reach - RUN_IN * 2) };
+      };
+      const [start, end] = s.height >= 0 ? [s.low, s.high] : [s.high, s.low];
+      const k = 0.5 * s.side;
+      for (const [x, y] of [
+        [-k, -k],
+        [-0.5, 0.5],
+        [0.5, -0.5],
+        [k, k],
+      ]) {
+        const seen = (x > 0 ? s.right[2] : -s.right[2]) > 0.0001 || (y > 0 ? s.up[2] : -s.up[2]) > 0.0001;
+        const found = seen ? run(at(x, y, start), at(x, y, end)) : null;
+        if (found) return found;
+      }
+      const z = s.Z[2] >= 0 ? s.high : s.low;
+      return run(at(-k, -k, z), at(k, -k, z));
+    };
+
+    /** Set the space between the ones in a figure's row, and make it as deep as keeps the same ones in it. */
+    const space = (s: Figure, gap: number, phase: Phase | null) => {
+      s.parts.forEach((part) => (part.gap = gap));
+      if (!phase) return;
+      const most = TALLEST * CELL;
+      const reach = phase.whole * (1 + gap) + phase.part + phase.between * gap;
+      s.height = Math.max(-most, Math.min(most, phase.way * phase.unit * reach));
+      settle(s);
+    };
+
+    /** Whether the band crosses a figure. */
+    const crossed = (s: Figure) => {
+      if (!band) return false;
+      const left = Math.min(band.from.x, band.to.x);
+      const right = Math.max(band.from.x, band.to.x);
+      const bottom = Math.min(band.from.y, band.to.y);
+      const top = Math.max(band.from.y, band.to.y);
+      const inset = s.single ? 0 : R;
+      return s.box[0] + inset <= right && s.box[2] - inset >= left && s.box[1] + inset <= top && s.box[3] - inset >= bottom;
+    };
+
+    /** Whether the pointer is on the body of a figure, as it is drawn. */
+    const onBody = (s: Figure, p: Point) => {
+      if (s.single || !s.group.visible) return false;
+      if (p.x < s.box[0] || p.x > s.box[2] || p.y < s.box[1] || p.y > s.box[3]) return false;
+      ray.setFromCamera(new THREE.Vector2(p.x / (width / 2), p.y / (tall / 2)), camera);
+      return ray.intersectObject(s.group, true).length > 0;
+    };
+
+    /** What is under the pointer: a dot first, then the body of a figure, from the front back. */
+    const under = (p: Point): { shape: Figure; part: Dot | "body" | "gap" } | null => {
+      const near = (q: Vec) => Math.hypot(p.x - q[0], p.y - q[1]) <= R + REACH;
+      for (let i = figures.length - 1; i >= 0; i -= 1) {
+        const s = figures[i];
+        if (s.picked) {
+          const run = track(s);
+          const reach = run ? (gapOf(s) / SPACE_MOST) * run.length : 0;
+          if (run && Math.hypot(p.x - run.from.x - run.dir.x * reach, p.y - run.from.y - run.dir.y * reach) <= KNOB + 7) {
+            return { shape: s, part: "gap" };
+          }
+        }
+        if (!bound(s)) {
+          if (!s.single && s.third > 0.5 && near(s.c)) return { shape: s, part: "c" };
+          if (!s.single && near(s.b)) return { shape: s, part: "b" };
+          if (near(s.a)) return { shape: s, part: "a" };
+        }
+        if (onBody(s, p)) return { shape: s, part: "body" };
+      }
+      return null;
+    };
+
+    const capture = (event: PointerEvent) => {
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        /* A pointer that has already gone cannot be kept: the drag just ends where the canvas does. */
+      }
+    };
+
+    const hold = (event: PointerEvent, kind: Hold, shape: Figure, p: Point, fromDock = false, group: Figure[] = [shape]) => {
+      held = { kind, shape, fromDock, group, plain: !event.altKey && !event.shiftKey };
+      for (const s of group) {
+        front(s);
+        s.goal = null;
+        /* Once it has been handled it is like any other. */
+        s.quiet = false;
+      }
+      front(shape);
+      dragged = 0;
+      lastAt = p;
+      lastMove = event.timeStamp;
+      capture(event);
+      canvas.dataset.held = "";
+    };
+
+    const down = (event: PointerEvent) => {
+      if (held || band || event.button !== 0) return;
+      const p = at(event);
+      pointer = p;
+      const hit = under(p);
+      touched = true;
+      pending = snapshot();
+      const more = event.metaKey || event.ctrlKey;
+      if (!hit) {
+        /* On the empty page, a drag draws a band. */
+        band = { from: p, to: p, add: more || event.shiftKey };
+        dragged = 0;
+        lastAt = p;
+        capture(event);
+        return;
+      }
+      const s = hit.shape;
+      if (more) {
+        /* One more picked, or one fewer. */
+        s.picked = !s.picked;
+        front(s);
+        return;
+      }
+      if (hit.part === "gap") {
+        const run = track(s);
+        if (!run) return;
+        const reach = (gapOf(s) / SPACE_MOST) * run.length;
+        slide = { ...run, grip: (p.x - run.from.x) * run.dir.x + (p.y - run.from.y) * run.dir.y - reach, phase: phaseOf(s) };
+        hold(event, "gap", s, p);
+        return;
+      }
+      /* Anything done to a figure that is not picked is done to it alone. */
+      if (!s.picked) unpick();
+      const group = s.picked ? pickedOnes() : [s];
+      /* With Option, a copy comes away in the hand. With Shift, the figure itself does. Either way, whatever else is picked comes too. */
+      if (event.altKey || event.shiftKey) {
+        let moving = group;
+        if (event.altKey) {
+          moving = group.map(copyOf);
+          group.forEach((other) => (other.picked = false));
+          figures.push(...moving);
+          commit();
+        }
+        for (const other of moving) {
+          other.spin.rate = 0;
+          other.homing = false;
+        }
+        hold(event, "move", moving[group.indexOf(s)], p, false, moving);
+        return;
+      }
+      /* Several picked, and one of them taken by its body: they all move. */
+      if (hit.part === "body" && group.length > 1) {
+        for (const other of group) {
+          other.spin.rate = 0;
+          other.homing = false;
+        }
+        hold(event, "move", s, p, false, group);
+        return;
+      }
+      if (bound(s)) {
+        /* A block with weight, or one that goes about by itself, is picked up by wherever it was taken hold of. */
+        if (!s.body) return;
+        const where = s.body.translation();
+        const angle = -s.body.rotation();
+        const dx = p.x - where.x;
+        const dy = p.y - where.y;
+        grip = { x: dx * Math.cos(angle) - dy * Math.sin(angle), y: dx * Math.sin(angle) + dy * Math.cos(angle) };
+        hold(event, "grab", s, p);
+        return;
+      }
+      if (hit.part !== "body") {
+        if (s.single) {
+          /* The one dot comes apart: one of the two stays, the other comes away in the hand. */
+          s.single = false;
+          s.anchor = "a";
+          s.apart = 0;
+          grip = { x: p.x - s.mid[0], y: p.y - s.mid[1] };
+          hold(event, "b", s, p);
+          return;
+        }
+        const dot = s[hit.part];
+        grip = { x: p.x - dot[0], y: p.y - dot[1] };
+        if (hit.part !== "c") s.anchor = hit.part === "a" ? "b" : "a";
+        hold(event, hit.part, s, p);
+        return;
+      }
+      /* A flat symbol has no side to turn to: a drag moves it. A block is turned. */
+      if (!s.turned && floorsOf(s) === 0) {
+        hold(event, "move", s, p);
+        return;
+      }
+      s.homing = false;
+      s.spin.rate = 0;
+      hold(event, "turn", s, p);
+    };
+
+    /** Move one of the two dots to where the pointer is, the other holding still. */
+    const pull = (s: Figure, part: "a" | "b", to: Point) => {
+      const way = part === "b" ? 1 : -1;
+      const still = see(s, (-way * s.apart) / 2, 0, 0);
+      const rx = to.x - still[0];
+      const ry = to.y - still[1];
+      if (!s.turned) {
+        /* Flat to the screen, the line between them simply follows the pointer. */
+        s.apart = Math.hypot(rx, ry);
+        if (s.apart > 0.5) s.dir = { x: (way * rx) / s.apart, y: (way * ry) / s.apart };
+        settle(s);
+      } else {
+        const det = s.X[0] * s.Y[1] - s.X[1] * s.Y[0];
+        if (Math.abs(det) > EDGE_ON) {
+          /* Turned, the dot goes to where the pointer falls on the plane of the symbol. */
+          const u = (rx * s.Y[1] - ry * s.Y[0]) / det;
+          const v = (s.X[0] * ry - s.X[1] * rx) / det;
+          s.apart = Math.hypot(u, v);
+          if (s.apart > 0.5) {
+            const swing = Math.atan2(way * v, way * u);
+            const cos = Math.cos(swing);
+            const sin = Math.sin(swing);
+            const { X, Y } = s;
+            s.X = [X[0] * cos + Y[0] * sin, X[1] * cos + Y[1] * sin, X[2] * cos + Y[2] * sin];
+            s.Y = [Y[0] * cos - X[0] * sin, Y[1] * cos - X[1] * sin, Y[2] * cos - X[2] * sin];
+          }
+        } else {
+          /* With the symbol nearly edge-on there is no saying where on it: only nearer or further. */
+          const length = s.X[0] * s.X[0] + s.X[1] * s.X[1];
+          if (length > EDGE_ON * EDGE_ON) s.apart = Math.max(0, (way * (rx * s.X[0] + ry * s.X[1])) / length);
+        }
+      }
+      const half = (way * s.apart) / 2;
+      s.mid = [still[0] + s.X[0] * half, still[1] + s.X[1] * half, still[2] + s.X[2] * half];
+    };
+
+    /** Set the depth so the third dot is as near the pointer as its line lets it be. */
+    const raise = (s: Figure, to: Point) => {
+      const most = TALLEST * CELL;
+      const half = s.apart / 2;
+      if (s.turned) {
+        const length = s.Z[0] * s.Z[0] + s.Z[1] * s.Z[1];
+        if (length < EDGE_ON * EDGE_ON) return;
+        const base = see(s, 0, half, 0);
+        const height = ((to.x - base[0]) * s.Z[0] + (to.y - base[1]) * s.Z[1]) / length;
+        s.height = Math.max(-most, Math.min(most, height));
+        return;
+      }
+      /* Not yet turned, the symbol tips as it goes, so the depth is found rather than read off. */
+      const along = (to.x - s.mid[0]) * -s.dir.y * s.side + (to.y - s.mid[1]) * s.dir.x * s.side;
+      const reach = (height: number) => {
+        const tip = tipFor(s, height);
+        return half * Math.cos(tip) + height * Math.sin(tip);
+      };
+      let low = -most;
+      let high = most;
+      for (let i = 0; i < 36; i += 1) {
+        const middle = (low + high) / 2;
+        if (reach(middle) < along) low = middle;
+        else high = middle;
+      }
+      s.height = (low + high) / 2;
+      settle(s);
+    };
+
+    const move = (event: PointerEvent) => {
+      const p = at(event);
+      pointer = p;
+      const dx = p.x - lastAt.x;
+      const dy = p.y - lastAt.y;
+      const length = Math.hypot(dx, dy);
+      if (band) {
+        band.to = p;
+        dragged += length;
+        lastAt = p;
+        return;
+      }
+      if (!held) {
+        const hit = under(p);
+        canvas.style.cursor = !hit ? "" : hit.part === "gap" ? "pointer" : event.altKey ? "copy" : event.shiftKey ? "move" : "grab";
+        return;
+      }
+      const s = held.shape;
+      dragged += length;
+      if (dragged > CLICK) commit();
+      if (held.kind === "move") {
+        for (const other of held.group) other.mid = [other.mid[0] + dx, other.mid[1] + dy, other.mid[2]];
+      } else if (held.kind === "turn") {
+        if (length > 0 && dragged > CLICK) {
+          /* From here on it is as it was left: the symbol no longer tips itself to suit the depth. */
+          s.turned = true;
+          const angle = length / TURN;
+          turn(s, [-dy / length, dx / length, 0], angle);
+          s.spin = { x: dx / length, y: dy / length, rate: angle / Math.max(1, event.timeStamp - lastMove) };
+        }
+      } else if (held.kind === "gap") {
+        if (slide) {
+          const reach = ((p.x - slide.from.x) * slide.dir.x + (p.y - slide.from.y) * slide.dir.y - slide.grip) / slide.length;
+          space(s, Math.max(0, Math.min(1, reach)) * SPACE_MOST, slide.phase);
+        }
+      } else if (held.kind === "c") {
+        raise(s, { x: p.x - grip.x, y: p.y - grip.y });
+      } else if (held.kind === "a" || held.kind === "b") {
+        const to = { x: p.x - grip.x, y: p.y - grip.y };
+        if (!s.turned) {
+          to.x = Math.max(R - width / 2, Math.min(width / 2 - R, to.x));
+          to.y = Math.max(R - tall / 2, Math.min(tall / 2 - R, to.y));
+        }
+        pull(s, held.kind, to);
+      }
+      lastAt = p;
+      if (length > 0) lastMove = event.timeStamp;
+    };
+
+    /** Somewhere clear of the other figures, for a dot that was only clicked. */
+    const clearing = (s: Figure): Point => {
+      let best: Point = { x: 0, y: 0 };
+      let room = -1;
+      for (let i = 0; i < 28; i += 1) {
+        const spot = { x: (Math.random() - 0.5) * width * 0.5, y: (Math.random() - 0.35) * tall * 0.45 };
+        let nearest = Infinity;
+        for (const other of figures) {
+          if (other === s) continue;
+          nearest = Math.min(nearest, Math.hypot(spot.x - other.mid[0], spot.y - other.mid[1]) - spanOf(other));
+        }
+        if (nearest > room) {
+          room = nearest;
+          best = spot;
+        }
+      }
+      return best;
+    };
+
+    const release = (event: PointerEvent) => {
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      pending = null;
+      /* A finger lifted has left. */
+      if (event.pointerType === "touch") pointer = null;
+    };
+
+    const lift = (event: PointerEvent) => {
+      if (band) {
+        /* What the band crossed is picked. A click on the empty page lets everything go. */
+        if (dragged > CLICK) {
+          for (const s of figures) s.picked = crossed(s) || (band.add && s.picked);
+        } else if (!band.add) {
+          unpick();
+        }
+        band = null;
+        release(event);
+        return;
+      }
+      if (!held) {
+        pending = null;
+        return;
+      }
+      const s = held.shape;
+      /* A drag let go while still moving glides on. */
+      if (held.kind === "turn" && (dragged <= CLICK || event.timeStamp - lastMove > 80 || reduce.matches)) s.spin.rate = 0;
+      if (held.fromDock) {
+        /* A dot only clicked goes out onto the page by itself. One let go before it has left the dock goes back in. */
+        if (dragged <= CLICK) s.goal = clearing(s);
+        else if (s.mid[1] < dockTop + R) discard(s);
+      }
+      /* A figure that was only clicked is picked, and nothing else is. */
+      if (!held.fromDock && held.plain && held.kind !== "gap" && dragged <= CLICK && figures.includes(s)) {
+        unpick();
+        s.picked = true;
+      }
+      held = null;
+      slide = null;
+      delete canvas.dataset.held;
+      release(event);
+    };
+
+    const leave = () => {
+      if (!held && !band) pointer = null;
+    };
+
+    /** Set a turned figure back to how it stood before it was turned. */
+    const home = (s: Figure) => {
+      if (!s.turned || bound(s)) return;
+      s.homing = true;
+      s.spin.rate = 0;
+    };
+
+    const twice = (event: MouseEvent) => {
+      const hit = under(at(event));
+      if (!hit || !hit.shape.turned || bound(hit.shape)) return;
+      mark();
+      home(hit.shape);
+    };
+
+    /**
+     * Make one figure of the picked ones. If none of them has been turned they
+     * are laid flat in one square, each as deep as it was beside the deepest,
+     * and what lies on another stands proud of it. Otherwise they are kept
+     * exactly as they stand, and the new figure is a turned one.
+     */
+    const merge = () => {
+      const members = figures.filter((s) => s.picked && !s.single && spanOf(s) > 0.5);
+      if (members.length < 2 || held || band) return;
+      mark();
+      const flat = members.every((s) => !s.turned && !bound(s));
+      const frames = members.map((s) => {
+        const span = spanOf(s);
+        if (flat) {
+          const out: Vec = [0, 0, 1];
+          const [right, up] = uprightOf([s.dir.x, s.dir.y, 0], out);
+          return { s, span, right, up, out, at: [s.mid[0], s.mid[1], 0] as Vec, depth: 0 };
+        }
+        const [right, up] = uprightOf(s.X, s.Z);
+        return { s, span, right, up, out: s.Z, at: [s.mid[0], s.mid[1], 1.5 - extent(s, right, up).lowest] as Vec, depth: s.height };
+      });
+      /* The square that holds them all, a whole number of cells a side. */
+      let left = Infinity;
+      let right = -Infinity;
+      let bottom = Infinity;
+      let top = -Infinity;
+      for (const f of frames) {
+        for (let i = 0; i < 8; i += 1) {
+          const x = (i & 1 ? 0.5 : -0.5) * f.span;
+          const y = (i & 2 ? 0.5 : -0.5) * f.span;
+          const z = i & 4 ? f.depth : 0;
+          const px = f.at[0] + f.right[0] * x + f.up[0] * y + f.out[0] * z;
+          const py = f.at[1] + f.right[1] * x + f.up[1] * y + f.out[1] * z;
+          left = Math.min(left, px);
+          right = Math.max(right, px);
+          bottom = Math.min(bottom, py);
+          top = Math.max(top, py);
+        }
+      }
+      const side = Math.max(LEAST, Math.ceil(Math.max(right - left, top - bottom) / CELL - 0.001)) * CELL;
+      const cx = (left + right) / 2;
+      const cy = (bottom + top) / 2;
+      const tallest = members.reduce((most, s) => (Math.abs(s.height) > Math.abs(most) ? s.height : most), 0);
+      const flatOne = (s: Figure) => Math.abs(s.height) < 0.5;
+      const parts: Part[] = [];
+      const vines: Vine[] = [];
+      for (const f of frames) {
+        const k = f.span / side;
+        const placing = [
+          f.right[0] * k,
+          f.right[1] * k,
+          f.right[2] * k,
+          f.up[0] * k,
+          f.up[1] * k,
+          f.up[2] * k,
+          f.out[0] * k,
+          f.out[1] * k,
+          f.out[2] * k,
+          (f.at[0] - cx) / side,
+          (f.at[1] - cy) / side,
+          f.at[2] / side,
+        ];
+        /* A drawing merged into a block goes right through it, like a layer of its own sketch would. */
+        const share = Math.abs(tallest) < 0.5 ? 1 : flatOne(f.s) ? (flat ? 1 : 0) : f.s.height / tallest;
+        const mine = settled(f.s).map((part): Part => ({ ...part, m: compose(placing, part.m), deep: part.deep * share }));
+        /* What has grown from it comes too, stem and all. */
+        for (const vine of f.s.vines) vines.push({ ...cloneVine(vine), m: compose(placing, vine.m) });
+        if (flat) {
+          let bump = 0;
+          for (const part of mine) {
+            for (const below of parts) {
+              if (!overlap(part, below)) continue;
+              bump = Math.max(bump, below.lift + tiersOf(below) + 1 - part.lift);
+              /* What lies on something deeper goes as deep, or it would be lost inside it. */
+              if (Math.abs(part.deep) < Math.abs(below.deep)) part.deep = below.deep;
+            }
+          }
+          mine.forEach((part) => (part.lift += bump));
+        }
+        parts.push(...mine);
+      }
+      const whole = figure(parts, cx, cy);
+      Object.assign(whole, {
+        single: false,
+        apart: side * Math.SQRT2,
+        height: tallest,
+        third: 1,
+        picked: true,
+        pulse: 1,
+        weight: members.some((s) => s.weight),
+        alive: members.some((s) => s.alive),
+        vines,
+      });
+      if (!flat) {
+        Object.assign(whole, {
+          turned: true,
+          X: [Math.SQRT1_2, -Math.SQRT1_2, 0],
+          Y: [Math.SQRT1_2, Math.SQRT1_2, 0],
+          Z: [0, 0, 1],
+        });
+      }
+      settle(whole);
+      members.forEach(discard);
+      figures.push(whole);
+    };
+
+    const pressed = (event: KeyboardEvent) => {
+      if (held || band) return;
+      const command = event.metaKey || event.ctrlKey;
+      const letter = event.key.toLowerCase();
+      if (command && letter === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (command && letter === "y") {
+        event.preventDefault();
+        redo();
+        return;
+      }
+      if (command && letter === "a") {
+        event.preventDefault();
+        figures.forEach((s) => (s.picked = !s.single));
+        return;
+      }
+      if ((command && letter === "g") || (!command && !event.altKey && letter === "m")) {
+        if (command) event.preventDefault();
+        merge();
+        return;
+      }
+      if (command) return;
+      if (event.key === "Escape") {
+        /* First whatever is picked is let go; with nothing picked, everything turned is set back. */
+        if (pickedOnes().length) unpick();
+        else if (figures.some((s) => s.turned && !bound(s))) {
+          mark();
+          figures.forEach(home);
+        }
+      }
+      if ((event.key === "Backspace" || event.key === "Delete") && figures.length) {
+        const chosen = pickedOnes();
+        const going = chosen.length ? chosen : [figures[figures.length - 1]];
+        if (going.length === 1 && going[0].single && figures.length === 1) return;
+        mark();
+        going.forEach(discard);
+      }
+    };
+
+    /** A dot is taken out of the dock: it is made under the pointer and comes along in the hand until it is let go. */
+    const refill = (place: number) => {
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
+        waiting[place] = docked[place];
+        delete places[place].dataset.empty;
+      }, REFILL);
+      timers.add(timer);
+    };
+    const take = (place: number, event: PointerEvent) => {
+      const sym = waiting[place];
+      if (held || band || !sym) return;
+      event.preventDefault();
+      mark();
+      unpick();
+      const p = at(event);
+      const s = figure(fresh(sym), p.x, p.y);
+      figures.push(s);
+      waiting[place] = null;
+      places[place].dataset.empty = "";
+      refill(place);
+      touched = true;
+      pointer = p;
+      hold(event, "move", s, p, true);
+    };
+    /** From the keyboard there is no dragging: the dot goes out by itself. */
+    const send = (place: number) => {
+      const sym = waiting[place];
+      if (!sym) return;
+      mark();
+      const box = places[place].getBoundingClientRect();
+      const frame = canvas.getBoundingClientRect();
+      const s = figure(fresh(sym), box.left + box.width / 2 - frame.left - width / 2, tall / 2 - (box.top + box.height / 2 - frame.top));
+      figures.push(s);
+      s.goal = clearing(s);
+      waiting[place] = null;
+      places[place].dataset.empty = "";
+      refill(place);
+      touched = true;
+    };
+    const takers = places.map((button, place) => {
+      const onDown = (event: PointerEvent) => take(place, event);
+      const onClick = (event: MouseEvent) => {
+        if (event.detail === 0) send(place);
+      };
+      button.addEventListener("pointerdown", onDown);
+      button.addEventListener("click", onClick);
+      return () => {
+        button.removeEventListener("pointerdown", onDown);
+        button.removeEventListener("click", onClick);
+      };
+    });
+
+    /**
+     * A figure's outline as it is seen, in convex pieces about the middle of the
+     * block. A part with a form of its own is cut across its depth, so that a
+     * sphere is something like round to whatever lands on it.
+     */
+    const outline = (s: Figure): Float32Array[] => {
+      const [right, up] = uprightOf(s.X, s.Z);
+      const span = spanOf(s);
+      const hx = (s.Z[0] * s.height) / 2;
+      const hy = (s.Z[1] * s.height) / 2;
+      const hulls: Float32Array[] = [];
+      for (const part of s.parts) {
+        const depth = depthOf(s, part);
+        const way = depth < 0 ? -1 : 1;
+        for (const layer of part.sym.layers) {
+          if (!layer.pieces.length) continue;
+          const cuts = slabs(layer, depth, part.gap);
+          for (const piece of layer.pieces) {
+            for (let k = 0; k < cuts.length - 1; k += 1) {
+              if (cuts[k + 1].apart || (cuts[k].s < 0.001 && cuts[k + 1].s < 0.001)) continue;
+              const hull = new Float32Array(piece.points.length * 4);
+              let i = 0;
+              for (const cut of [cuts[k], cuts[k + 1]]) {
+                const cos = Math.cos(cut.turn) * cut.s;
+                const sin = Math.sin(cut.turn) * cut.s;
+                for (const q of piece.points) {
+                  const x = q.x - piece.centre.x;
+                  const y = q.y - piece.centre.y;
+                  const p = within(part.m, piece.centre.x + x * cos - y * sin, piece.centre.y + x * sin + y * cos, way * cut.z);
+                  hull[i] = (right[0] * p[0] + up[0] * p[1] + s.Z[0] * p[2]) * span - hx;
+                  hull[i + 1] = (right[1] * p[0] + up[1] * p[1] + s.Z[1] * p[2]) * span - hy;
+                  i += 2;
+                }
+              }
+              hulls.push(hull);
+            }
+          }
+        }
+      }
+      return hulls;
+    };
+
+    /** Which way a ship's nose is pointing on the page, as it stands. */
+    const noseOf = (s: Figure) => {
+      const [right, up] = uprightOf(s.X, s.Z);
+      for (const part of s.parts) {
+        const nose = NOSES[part.sym.id.split("/")[0]];
+        if (!nose) continue;
+        const m = part.m;
+        const x = m[0] * nose[0] + m[3] * nose[1];
+        const y = m[1] * nose[0] + m[4] * nose[1];
+        const z = m[2] * nose[0] + m[5] * nose[1];
+        const px = right[0] * x + up[0] * y + s.Z[0] * z;
+        const py = right[1] * x + up[1] * y + s.Z[1] * z;
+        if (Math.hypot(px, py) > 0.001) return Math.atan2(py, px);
+      }
+      return Math.PI / 2;
+    };
+
+    const embody = (s: Figure, fixed: boolean) => {
+      if (!physics) return;
+      const middle = see(s, 0, 0, s.height / 2);
+      /* Without weight, one that moves itself floats, and a ship is stopped by nothing but the edges of the page. */
+      const flies = !fixed && roams(s) && soars(s);
+      /* A saw in the air is a round with no grip, or its turning would roll it off what it is at, and its teeth knock it away. */
+      const slick = !fixed && !s.weight && roams(s) && has(s, "saw");
+      const body = physics.body(fixed, middle[0], middle[1], outline(s), !fixed && !s.weight, flies, slick);
+      s.body = body;
+      owners.set(body.handle, s);
+      s.stood = { X: vec(s.X), Y: vec(s.Y), Z: vec(s.Z), z: middle[2] };
+      if (!fixed && roams(s)) {
+        const nose = noseOf(s);
+        s.mind = {
+          nose,
+          aim: nose,
+          until: 0,
+          way: Math.random() < 0.5 ? -1 : 1,
+          stuck: 0,
+          trail: [],
+          rise: 0,
+          dodge: null,
+          side: 0,
+          last: "round",
+          swell: Math.random() * Math.PI * 2,
+          verve: 0.78 + Math.random() * 0.34,
+          bit: 0,
+          keen: 0,
+          prey: null,
+        };
+      }
+      if (!fixed && s.kick) body.setLinvel(s.kick, true);
+      s.kick = null;
+    };
+
+    /** A figure's outline has changed: its body is made again, going as it was and with the same things in mind. */
+    const rebody = (s: Figure) => {
+      const body = s.body;
+      if (!body) return;
+      if (!bound(s)) {
+        /* One that only stands there gets another on the next frame. */
+        unbody(s);
+        return;
+      }
+      const mind = s.mind;
+      const going = body.linvel();
+      const speed = { x: going.x, y: going.y };
+      const turning = body.angvel();
+      unbody(s);
+      embody(s, false);
+      const made = s.body as Body | null;
+      if (!made) return;
+      made.setLinvel(speed, true);
+      made.setAngvel(turning, true);
+      /* Its nose is wherever it has turned to, and the new body starts from there. */
+      if (mind && s.mind) s.mind = { ...mind, nose: s.mind.nose };
+    };
+
+    /** Note where everything is, for the ships to keep clear of. */
+    const survey = () => {
+      things = [];
+      for (const s of figures) {
+        const span = spanOf(s);
+        if (s.single || span <= 0.5) continue;
+        const grown = loom(s.mind?.rise ?? 0);
+        const half = s.height / 2;
+        const speed = s.body && bound(s) ? s.body.linvel() : null;
+        const vx = speed?.x ?? 0;
+        const vy = speed?.y ?? 0;
+        const flies = s.mind !== null && soars(s);
+        if (s.parts.length > 1 && !flies) {
+          /* Something of several parts that stands on the page is as many things to keep clear of, so that there is a way between them. */
+          for (const part of s.parts) {
+            const from = within(part.m, 0, 0, 0);
+            const to = within(part.m, 0, 0, depthOf(s, part));
+            things.push({
+              s,
+              ax: s.mid[0] + (s.right[0] * from[0] + s.up[0] * from[1] + s.Z[0] * from[2]) * span,
+              ay: s.mid[1] + (s.right[1] * from[0] + s.up[1] * from[1] + s.Z[1] * from[2]) * span,
+              bx: s.mid[0] + (s.right[0] * to[0] + s.up[0] * to[1] + s.Z[0] * to[2]) * span,
+              by: s.mid[1] + (s.right[1] * to[0] + s.up[1] * to[1] + s.Z[1] * to[2]) * span,
+              r: span * scaleOf(part.m) * 0.6,
+              vx,
+              vy,
+              floor: s.floor,
+              roof: s.roof,
+              flies: false,
+            });
+          }
+          continue;
+        }
+        const mx = s.mid[0] + s.Z[0] * half;
+        const my = s.mid[1] + s.Z[1] * half;
+        /* Its room runs from `low` to `high` along its depth, about the middle of the block. */
+        const from = (s.low * span - half) * grown;
+        const to = (s.high * span - half) * grown;
+        things.push({
+          s,
+          ax: mx + s.Z[0] * from,
+          ay: my + s.Z[1] * from,
+          bx: mx + s.Z[0] * to,
+          by: my + s.Z[1] * to,
+          r: span * 0.6 * grown,
+          vx,
+          vy,
+          floor: s.floor,
+          roof: s.roof,
+          flies,
+        });
+      }
+    };
+
+    /* The point of a thing's line that is nearest to somewhere, left in `nearX` and `nearY`, and how far off it is. */
+    let nearX = 0;
+    let nearY = 0;
+    const nearest = (x: number, y: number, thing: Thing) => {
+      const dx = thing.bx - thing.ax;
+      const dy = thing.by - thing.ay;
+      const length = dx * dx + dy * dy;
+      const along = length > 1e-6 ? Math.max(0, Math.min(1, ((x - thing.ax) * dx + (y - thing.ay) * dy) / length)) : 0;
+      nearX = thing.ax + dx * along;
+      nearY = thing.ay + dy * along;
+      return Math.hypot(x - nearX, y - nearY);
+    };
+
+    /**
+     * How a ship keeps clear of everything else. It looks along the way it is
+     * going for whatever it would meet. What it is already well above or behind
+     * it simply stays above or behind until it is past. Anything else it gets
+     * past in one of three ways: round it, steering; up over it, nearer the
+     * viewer and so bigger; or down behind it and the page, further off and
+     * smaller. Of two ships the higher keeps above the lower, and the lower
+     * takes no notice. It comes back with how far off the page to make for,
+     * whether to ease off while it gets there, and how much of a hurry it is in.
+     */
+    const clearOf = (s: Figure, mind: Mind, at: Point, speed: Point, heading: number, now: number, cornered: boolean, inHand: boolean) => {
+      const me = things.find((thing) => thing.s === s);
+      const reach = me ? me.r + Math.hypot(me.bx - me.ax, me.by - me.ay) / 2 : spanOf(s) * 0.6 * loom(mind.rise);
+      const stands = Math.max(0, s.roof - s.floor);
+      const fast = Math.hypot(speed.x, speed.y);
+      /* Hardly moving, it looks where its nose is pointing. */
+      const vx = fast > 30 || inHand ? speed.x : Math.cos(heading) * 120;
+      const vy = fast > 30 || inHand ? speed.y : Math.sin(heading) * 120;
+      type Met = { thing: Thing; when: number; near: number; least: number; x: number; y: number; overAt: number; underAt: number; above: boolean; below: boolean };
+      const met: Met[] = [];
+      /* No higher than this while a ship is passing overhead, if there is nothing to make it. */
+      let cap = Infinity;
+      for (const thing of things) {
+        if (thing.s === s) continue;
+        const wx = vx - thing.vx;
+        const wy = vy - thing.vy;
+        const room = reach + thing.r + 8;
+        let when = -1;
+        let least = Infinity;
+        let near = 0;
+        let x = 0;
+        let y = 0;
+        for (let i = 0; i <= 8; i += 1) {
+          const t = (i / 8) * AHEAD;
+          const d = nearest(at.x + wx * t, at.y + wy * t, thing);
+          if (i === 0) {
+            near = d;
+            x = nearX;
+            y = nearY;
+          }
+          least = Math.min(least, d);
+          if (when < 0 && d < room) when = t;
+        }
+        if (when < 0) continue;
+        if (thing.flies) {
+          const theirs = thing.s.mind?.rise ?? 0;
+          const higher = mind.rise !== theirs ? mind.rise > theirs : figures.indexOf(s) > figures.indexOf(thing.s);
+          if (!higher) {
+            cap = Math.min(cap, thing.floor - CLEAR - stands);
+            continue;
+          }
+        }
+        const overAt = thing.roof + CLEAR;
+        met.push({ thing, when, near, least, x, y, overAt, underAt: -SINK, above: mind.rise >= overAt - 6, below: !thing.flies && s.roof <= thing.floor - 2 });
+      }
+      /* What is in its way and stands on the page is what it has to choose a way past. */
+      const threats = met.filter((m) => !m.above && !m.below).sort((a, b) => a.when - b.when);
+      const standing = threats.filter((m) => !m.thing.flies);
+      const first = standing[0];
+      if (!first) {
+        if (mind.dodge) mind.last = mind.dodge;
+        mind.dodge = null;
+        mind.side = 0;
+      } else if (inHand) {
+        /* In the hand it goes wherever it is taken, and is lifted over whatever that is across. */
+        mind.dodge = "over";
+      } else if (!mind.dodge) {
+        const size = first.thing.r + Math.hypot(first.thing.bx - first.thing.ax, first.thing.by - first.thing.ay) / 2;
+        let how: Dodge;
+        if (!cornered && first.least > (reach + first.thing.r) * 0.6) {
+          /* It would only clip it: a little to one side is enough. */
+          how = "round";
+        } else if (first.overAt - mind.rise <= 40) {
+          /* Nearly high enough as it is. */
+          how = "over";
+        } else if (mind.rise < -40 || first.thing.roof > 340) {
+          /* Already low, or it is too tall to be worth the climb. */
+          how = "under";
+        } else {
+          /* Otherwise each way in turn. */
+          const turns: Dodge[] = ["under", "over", "round"];
+          how = turns[(turns.indexOf(mind.last) + 1) % turns.length];
+          if (how === "round" && (cornered || size > 130)) how = "under";
+        }
+        mind.dodge = how;
+      }
+      let hurry = 1;
+      for (const m of threats) {
+        if (m.near >= (reach + m.thing.r) * 0.8) continue;
+        /* Already in among it, however that came about: out by whichever way is quicker. */
+        hurry = 2.4;
+        if (process.env.NODE_ENV !== "production" && m.near < (reach + m.thing.r) * 0.6) clashes += 1;
+        if (!m.thing.flies && mind.dodge === "round") mind.dodge = climbs(m.overAt - mind.rise) <= climbs(mind.rise + SINK) ? "over" : "under";
+      }
+
+      /* How far off the page it may be: no lower than clears what it is over, no higher than is behind what it is under. */
+      let lo = -SINK;
+      let hi = Infinity;
+      for (const m of met) {
+        if (m.above || m.thing.flies) lo = Math.max(lo, m.overAt);
+        else if (m.below) hi = -SINK;
+        else if (mind.dodge === "over") lo = Math.max(lo, m.overAt);
+        else if (mind.dodge === "under") hi = -SINK;
+      }
+      /* Left to itself it drifts nearer and further off. It cannot be over one thing and behind another at once: behind wins, since everything can be got behind. */
+      const drift = inHand ? 0 : 110 * Math.sin(now / 3100 + mind.swell);
+      const goal = hi < lo ? hi : Math.min(hi, Math.max(lo, Math.min(drift, cap)));
+
+      /* What that does not get it past, or not in time, it goes round as well, easing off. */
+      let brake = false;
+      let round: Met | null = null;
+      for (const m of threats) {
+        const far = goal >= m.overAt - 6 ? m.overAt - 6 - mind.rise : !m.thing.flies && goal <= -SINK ? mind.rise + SINK * 0.93 : Infinity;
+        if (far === Infinity) {
+          round = round ?? m;
+          if (mind.dodge !== "round" || m.thing.flies || m.when < 0.25) brake = true;
+        } else if (m.when < climbs(far) / hurry) {
+          round = round ?? m;
+          brake = true;
+        }
+      }
+      if (round && !inHand) {
+        if (!mind.side) {
+          const cross = vx * (round.y - at.y) - vy * (round.x - at.x);
+          mind.side = Math.abs(cross) < 0.001 ? mind.way : cross > 0 ? -1 : 1;
+        }
+        const open = round.near - reach - round.thing.r;
+        /* Close to, it goes along the side of it and a little away. Further off, it only bears away from it. */
+        mind.aim = wrap(
+          open < 60
+            ? Math.atan2(round.y - at.y, round.x - at.x) + mind.side * (Math.PI / 2 + 0.7 * Math.max(0, Math.min(1, 1 - open / 60)))
+            : Math.atan2(vy, vx) + mind.side * (0.45 + 0.9 * (1 - round.when / AHEAD)),
+        );
+        mind.until = Math.max(mind.until, now + 380);
+      } else if (!round) {
+        mind.side = 0;
+      }
+      return { goal, brake, hurry };
+    };
+
+    /** One step of whatever a figure that moves itself has in mind. */
+    const drive = (s: Figure, now: number, inHand: boolean) => {
+      const body = s.body;
+      const mind = s.mind;
+      if (!body || !mind || !physics) return;
+      const at = body.translation();
+      const speed = body.linvel();
+      /* Near an edge of the page it makes for the middle. */
+      const edge = 120;
+      const fx = at.x < -width / 2 + edge ? 1 : at.x > width / 2 - edge ? -1 : 0;
+      const fy = at.y < dockTop + edge ? 1 : at.y > tall / 2 - edge ? -1 : 0;
+      if (has(s, "saw")) {
+        /* Whatever else it is, a saw spins, so it has no nose to steer by: it is simply pushed the way it means to go. */
+        const ship = has(s, "ship");
+        body.setAngvel(mind.way * SAW, true);
+        if (inHand) return;
+        if (s.weight) {
+          /* On the ground it runs along like a wheel, and turns back when it is getting nowhere. */
+          mind.stuck = Math.hypot(speed.x, speed.y) < 14 ? mind.stuck + 1 : 0;
+          if (mind.stuck > 45) {
+            mind.way = -mind.way;
+            mind.stuck = 0;
+          }
+          return;
+        }
+        if (now < mind.keen && now - mind.bit > 350) {
+          /* It has slipped off what it was at, and looks about again. */
+          mind.keen = 0;
+          mind.until = 0;
+        }
+        if (now > mind.until) {
+          /* More often than not it makes for something it could be at. */
+          const prey = figures.filter((other) => other !== s && !other.single && mineOf(other) === null && !(other.alive && (has(other, "saw") || soars(other))));
+          mind.prey = prey.length && Math.random() < 0.65 ? prey[Math.floor(Math.random() * prey.length)] : null;
+          if (!mind.prey) mind.aim = Math.random() * Math.PI * 2;
+          mind.until = now + (1200 + Math.random() * 2400) / (ship ? 1.6 * mind.verve : 1);
+        }
+        if (mind.prey && now >= mind.keen) {
+          /* It keeps on at what it is after, wherever it is carried meanwhile. */
+          if (figures.includes(mind.prey)) mind.aim = Math.atan2(mind.prey.mid[1] - at.y, mind.prey.mid[0] - at.x);
+          else mind.prey = null;
+        }
+        if (fx || fy) mind.aim = Math.atan2(fy || Math.sin(mind.aim), fx || Math.cos(mind.aim));
+        /* One that is a ship as well gets about as fast as a ship does, and one that is at something bears down on it. */
+        const burn = ship ? 560 * mind.verve : now < mind.keen ? 560 : 300;
+        const drag = ship ? 1.6 : 1.1;
+        physics.push(body, Math.cos(mind.aim) * burn - speed.x * drag, Math.sin(mind.aim) * burn - speed.y * drag);
+        return;
+      }
+      /* A ship turns its nose to where it means to go, and burns. */
+      if (!inHand && now > mind.until) {
+        mind.aim = wrap(mind.aim + (Math.random() - 0.5) * 2.6);
+        mind.until = now + (500 + Math.random() * 1400) / mind.verve;
+      }
+      const heading = mind.nose + body.rotation();
+      /* It hits nothing: it goes round what is in its way, or up over it, or down behind it. With weight it is on the ground like anything else. */
+      const course = soars(s) ? clearOf(s, mind, at, speed, heading, now, fx !== 0 || fy !== 0, inHand) : { goal: 0, brake: false, hurry: 1 };
+      const gap = Math.max(-SINK, course.goal) - mind.rise;
+      const pace = Math.min(1100, Math.max(150, Math.abs(gap) * 6.5)) * course.hurry;
+      mind.rise = Math.min(RISE_MOST, mind.rise + Math.sign(gap) * Math.min(Math.abs(gap), pace * STEP));
+      if (inHand) return;
+      if (fx || fy) mind.aim = Math.atan2(fy || Math.sin(mind.aim) * 0.4, fx || Math.cos(mind.aim) * 0.4);
+      /* Up against something and getting nowhere, it turns about. */
+      mind.stuck = Math.hypot(speed.x, speed.y) < 24 ? mind.stuck + 1 : 0;
+      if (mind.stuck > 26) {
+        mind.aim = wrap(heading + Math.PI + (Math.random() - 0.5) * 1.2);
+        mind.until = now + 900;
+        mind.stuck = 0;
+      }
+      const off = wrap(mind.aim - heading);
+      body.setAngvel(Math.max(-6, Math.min(6, off * 7)), true);
+      const burn = (course.brake ? 150 : Math.cos(off) > 0.3 ? 580 : 180) * mind.verve;
+      physics.push(body, Math.cos(heading) * burn - speed.x * 1.6, Math.sin(heading) * burn - speed.y * 1.6);
+    };
+
+    /** A square comes off something a saw is at, and is flung the way the saw is turning. */
+    const crumble = (x: number, y: number, z: number, size: number, thick: number, look: THREE.Material, from: Point, way: number) => {
+      if (crumbs.length >= CRUMBS || reduce.matches) return;
+      const mesh = new THREE.Mesh(boxShape, look);
+      mesh.castShadow = true;
+      mesh.position.set(x, y, z);
+      mesh.scale.set(size, size, thick);
+      mesh.rotation.z = Math.random() * Math.PI;
+      scene.add(mesh);
+      let dx = x - from.x;
+      let dy = y - from.y;
+      const far = Math.hypot(dx, dy) || 1;
+      dx /= far;
+      dy /= far;
+      const flung = 170 + Math.random() * 170;
+      const out = 40 + Math.random() * 110;
+      crumbs.push({
+        mesh,
+        vx: -dy * way * flung + dx * out,
+        vy: dx * way * flung + dy * out,
+        size,
+        thick,
+        born: clock,
+        life: CRUMB * (0.7 + Math.random() * 0.6),
+        axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
+        rate: (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 10),
+      });
+    };
+    const sweep = () => {
+      crumbs.forEach((crumb) => scene.remove(crumb.mesh));
+      crumbs = [];
+    };
+
+    /**
+     * A saw takes a bite out of what it is up against: the few squares of the
+     * figure's grid that are nearest to where the two touch and have anything
+     * in them. They are taken out of the figure's own sketches, so what is
+     * left is still a sketch pulled out to a depth, and each comes away as a
+     * crumb. It is the same figure afterwards, only with less of it.
+     */
+    const bite = (target: Figure, saw: Figure, points: Point[]): boolean => {
+      if (!saw.body || !saw.mind) return false;
+      const { right, up } = target;
+      const det = right[0] * up[1] - right[1] * up[0];
+      /* Seen edge-on there is no saying where on the sketch the saw is. */
+      if (Math.abs(det) < 0.2) return false;
+      const span = spanOf(target);
+      const biggest = target.parts.reduce((most, part) => Math.max(most, scaleOf(part.m)), 0);
+      if (span <= 0.5 || biggest <= 0) return false;
+      const grain = GRAIN * Math.max(1, Math.round((span * biggest) / (GRAIN * ACROSS)));
+      const step = grain / span;
+      const half = target.height / 2;
+      const ox = target.mid[0] + target.Z[0] * half;
+      const oy = target.mid[1] + target.Z[1] * half;
+      const line = (i: number) => -0.5 + i * step;
+      type Found = { part: Part; layer: SymbolLayer };
+      /* Which layer of which part is at a place in the figure's square: the one on top, if there are several. */
+      const found = (x: number, y: number): Found | null => {
+        for (let i = target.parts.length - 1; i >= 0; i -= 1) {
+          const part = target.parts[i];
+          const m = part.m;
+          const turn = m[0] * m[4] - m[3] * m[1];
+          if (Math.abs(turn) < 1e-9) continue;
+          const lx = x - m[9];
+          const ly = y - m[10];
+          const p = { x: (lx * m[4] - ly * m[3]) / turn, y: (ly * m[0] - lx * m[1]) / turn };
+          if (Math.abs(p.x) > 0.75 || Math.abs(p.y) > 0.75) continue;
+          for (let j = part.sym.layers.length - 1; j >= 0; j -= 1) {
+            if (insideOutlines(p, part.sym.layers[j].outlines)) return { part, layer: part.sym.layers[j] };
+          }
+        }
+        return null;
+      };
+      type Square = { i: number; j: number; far: number; of: Found };
+      const squares = new Map<string, Square>();
+      /* Whether a square of the grid has anything in it, noting it if so. */
+      const look = (i: number, j: number, far: number): boolean => {
+        const id = `${i}|${j}`;
+        const known = squares.get(id);
+        if (known) {
+          known.far = Math.min(known.far, far);
+          return true;
+        }
+        for (const dx of LOOKS) {
+          for (const dy of LOOKS) {
+            const of = found(line(i + 0.5 + dx), line(j + 0.5 + dy));
+            if (!of) continue;
+            squares.set(id, { i, j, far, of });
+            return true;
+          }
+        }
+        return false;
+      };
+      const across = Math.ceil(1 / step);
+      for (const point of points) {
+        /* Where the two touch, in the figure's square. */
+        const qx = point.x - ox;
+        const qy = point.y - oy;
+        const ax = (qx * up[1] - qy * up[0]) / det / span;
+        const ay = (right[0] * qy - right[1] * qx) / det / span;
+        const ci = Math.floor((ax + 0.5) / step);
+        const cj = Math.floor((ay + 0.5) / step);
+        let any = false;
+        for (let i = ci - 2; i <= ci + 2; i += 1) {
+          for (let j = cj - 2; j <= cj + 2; j += 1) {
+            const far = Math.hypot(line(i + 0.5) - ax, line(j + 0.5) - ay) / step;
+            if (far <= 2.3 && look(i, j, far)) any = true;
+          }
+        }
+        if (any) continue;
+        /* Nothing that near: a form can stand out past its sketch. The nearest square with anything in it, then. */
+        let best: [number, number, number] | null = null;
+        for (let i = 0; i < across; i += 1) {
+          for (let j = 0; j < across; j += 1) {
+            const far = Math.hypot(line(i + 0.5) - ax, line(j + 0.5) - ay) / step;
+            if ((!best || far < best[2]) && found(line(i + 0.5), line(j + 0.5))) best = [i, j, far];
+          }
+        }
+        if (best) look(best[0], best[1], best[2]);
+      }
+      const going = [...squares.values()].sort((one, other) => one.far - other.far).slice(0, BITE);
+      if (!going.length) return false;
+      const boxes = going.map((square) => ({ x0: line(square.i), y0: line(square.j), x1: line(square.i + 1), y1: line(square.j + 1) }));
+      let took = false;
+      for (const part of [...target.parts]) {
+        const m = part.m;
+        const k = scaleOf(m);
+        const turn = m[0] * m[4] - m[3] * m[1];
+        /* A part that is edge-on to the figure's square has no place on its grid. */
+        if (k <= 0 || Math.abs(turn) < 0.2 * k * k) continue;
+        const same = m[0] === 1 && m[1] === 0 && m[3] === 0 && m[4] === 1 && m[9] === 0 && m[10] === 0;
+        let left: ReturnType<typeof chipped>;
+        try {
+          left = chipped(part.sym, same ? null : [m[0], m[1], m[3], m[4], m[9], m[10]], boxes, step * step * 0.3, step / k);
+        } catch {
+          continue;
+        }
+        if (!left.took) continue;
+        took = true;
+        if (left.sym) redress(target, part, left.sym);
+        else detach(target, part);
+      }
+      if (!took) return false;
+      const from = saw.body.translation();
+      const thick = Math.max(2, Math.min(grain, Math.abs(target.height)));
+      for (const square of going) {
+        const cx = line(square.i + 0.5);
+        const cy = line(square.j + 0.5);
+        crumble(
+          ox + (right[0] * cx + up[0] * cy) * span,
+          oy + (right[1] * cx + up[1] * cy) * span,
+          target.roof + thick / 2 + 2,
+          grain,
+          thick,
+          skins[square.of.part.skin].material(square.of.layer.slot, square.of.layer.color),
+          from,
+          saw.mind.way,
+        );
+      }
+      target.pulse = Math.max(target.pulse, 0.12);
+      target.rev += 1;
+      if (!target.parts.length) discard(target);
+      else rebody(target);
+      return true;
+    };
+
+    /** Whatever a saw is up against, it wears away. */
+    const saws = (now: number) => {
+      if (!physics) return;
+      for (const saw of [...figures]) {
+        const mind = saw.mind;
+        if (!saw.body || !mind || !roams(saw) || !has(saw, "saw") || now - mind.bit < CHEW) continue;
+        const met = new Map<Figure, Point[]>();
+        physics.touching(saw.body, (other, x, y) => {
+          const whose = owners.get(other.handle);
+          if (!whose || whose === saw) return;
+          const points = met.get(whose);
+          if (points) points.push({ x, y });
+          else met.set(whose, [{ x, y }]);
+        });
+        for (const [target, points] of met) {
+          if (!figures.includes(target) || mineOf(target) !== null) continue;
+          /* One saw does not wear another away. */
+          if (target.alive && has(target, "saw")) continue;
+          if (!bite(target, saw, points)) continue;
+          /* Having only just got to this, it stays at it a while, and then is off for a while. */
+          if (now - mind.bit > 400 && now > mind.keen + AWAY) {
+            mind.keen = now + 1500 + Math.random() * 1700;
+            mind.until = mind.keen;
+          }
+          const at = saw.body.translation();
+          const cx = points.reduce((sum, point) => sum + point.x, 0) / points.length;
+          const cy = points.reduce((sum, point) => sum + point.y, 0) / points.length;
+          const toward = Math.atan2(cy - at.y, cx - at.x);
+          if (now < mind.keen) {
+            /* It leans into the place it is biting, wherever that has got to. */
+            mind.aim = toward;
+          } else if (mind.keen > 0 && now < mind.keen + AWAY && mind.until !== mind.keen + AWAY) {
+            /* It has been at this long enough for now, and backs off. */
+            mind.aim = wrap(toward + Math.PI + (Math.random() - 0.5) * 1.6);
+            mind.until = mind.keen + AWAY;
+            mind.prey = null;
+          }
+          mind.bit = now;
+        }
+      }
+    };
+
+    /** Give every figure the body it should have, move time on, and put the ones whose bodies move where their bodies went. */
+    const fall = (dt: number, now: number) => {
+      if (!physics) return;
+      const sawing = figures.some((s) => roams(s) && has(s, "saw"));
+      for (const s of figures) {
+        const block = !s.single && floorsOf(s) !== 0;
+        const mine = mineOf(s);
+        if (s.weight && !block) s.weight = false;
+        if (bound(s)) {
+          if (mine === "move" || mine === "gap") unbody(s);
+          else if (!s.body) embody(s, false);
+          continue;
+        }
+        /* Without weight it stays where it is put, and is something for the others to land on. With a saw about, so is a drawing. */
+        const stands = block || (sawing && !s.single);
+        if (!stands || (mine !== null && mine !== "move") || !s.eased) {
+          unbody(s);
+          continue;
+        }
+        const pose = [s.apart, s.height, gapOf(s), s.rev, ...s.X, ...s.Y].map((v) => v.toFixed(3)).join("|");
+        if (s.body && s.bodyKey !== pose) unbody(s);
+        if (!s.body) {
+          embody(s, true);
+          s.bodyKey = pose;
+        } else {
+          const middle = see(s, 0, 0, s.height / 2);
+          s.body.setNextKinematicTranslation({ x: middle[0], y: middle[1] });
+        }
+      }
+      const grabbed = held?.kind === "grab" ? held.shape : null;
+      survey();
+      physics.step(dt / 1000, () => {
+        if (grabbed?.body && pointer) physics?.drag(grabbed.body, grip, pointer);
+        for (const s of figures) if (s.mind) drive(s, now, s === grabbed);
+      });
+      for (const s of figures) {
+        if (!bound(s) || !s.body || !s.stood) continue;
+        const where = s.body.translation();
+        const angle = s.body.rotation();
+        const axis: Vec = [0, 0, 1];
+        s.X = about(s.stood.X, axis, angle);
+        s.Y = about(s.stood.Y, axis, angle);
+        s.Z = about(s.stood.Z, axis, angle);
+        const half = s.height / 2;
+        s.mid = [where.x - s.Z[0] * half, where.y - s.Z[1] * half, s.stood.z - s.Z[2] * half];
+        s.turned = true;
+        /* A ship leaves a line where it has been. */
+        if (s.mind && has(s, "ship")) {
+          s.mind.trail.push({ x: where.x, y: where.y, k: loom(s.mind.rise) });
+          if (s.mind.trail.length > 34) s.mind.trail.shift();
+        }
+      }
+      saws(now);
+    };
+
+    /** Where a point of a square that is placed in a figure's is on the page. */
+    const onPage = (s: Figure, m: number[], x: number, y: number): Point => {
+      const p = within(m, x, y, 0);
+      const span = spanOf(s);
+      return {
+        x: s.mid[0] + (s.right[0] * p[0] + s.up[0] * p[1] + s.Z[0] * p[2]) * span,
+        y: s.mid[1] + (s.right[1] * p[0] + s.up[1] * p[1] + s.Z[1] * p[2]) * span,
+      };
+    };
+
+    /** Set a flower that is opening to as far as it has got: so big, and so deep for its size. */
+    const unfold = (o: Opening) => {
+      o.part.m = o.m.map((v, i) => (i < 9 ? v * o.t : v));
+      o.part.deep = o.deep * o.t;
+    };
+
+    /**
+     * Make a figure's square big enough for all that is in it now, and for
+     * anywhere else it is told of, and put everything in it where it was. A
+     * block that has not been turned is from then on as it stands, or it would
+     * tip as its square grew. It says whether the square had to change.
+     */
+    const refit = (s: Figure, also: Vec[]) => {
+      const span = spanOf(s);
+      if (span <= 0.5) return false;
+      let left = -0.5;
+      let right = 0.5;
+      let bottom = -0.5;
+      let top = 0.5;
+      const take = (p: Vec) => {
+        left = Math.min(left, p[0]);
+        right = Math.max(right, p[0]);
+        bottom = Math.min(bottom, p[1]);
+        top = Math.max(top, p[1]);
+      };
+      for (const part of s.parts) {
+        const o = s.opening.find((each) => each.part === part);
+        const m = o ? o.m : part.m;
+        const depth = depthOf(s, part);
+        for (let i = 0; i < 8; i += 1) take(within(m, i & 1 ? 0.5 : -0.5, i & 2 ? 0.5 : -0.5, i & 4 ? depth : 0));
+      }
+      for (const vine of s.vines) {
+        for (const p of vine.path) take(within(vine.m, p.x, p.y, 0));
+        take(within(vine.m, vine.tip.x, vine.tip.y, 0));
+      }
+      also.forEach(take);
+      const slack = 1e-6;
+      if (left >= -0.5 - slack && right <= 0.5 + slack && bottom >= -0.5 - slack && top <= 0.5 + slack) return false;
+      const side = Math.max(LEAST, Math.ceil((Math.max(right - left, top - bottom) * span) / CELL - 0.001)) * CELL;
+      const cx = (left + right) / 2;
+      const cy = (bottom + top) / 2;
+      const k = span / side;
+      const placing = [k, 0, 0, 0, k, 0, 0, 0, k, -cx * k, -cy * k, 0];
+      if (!s.turned && Math.abs(s.height) > 0.5) s.turned = true;
+      const [across, upward] = uprightOf(s.X, s.Z);
+      s.mid = [
+        s.mid[0] + (across[0] * cx + upward[0] * cy) * span,
+        s.mid[1] + (across[1] * cx + upward[1] * cy) * span,
+        s.mid[2] + (across[2] * cx + upward[2] * cy) * span,
+      ];
+      for (const part of s.parts) part.m = compose(placing, part.m);
+      for (const o of s.opening) o.m = compose(placing, o.m);
+      for (const vine of s.vines) vine.m = compose(placing, vine.m);
+      s.apart = side * Math.SQRT2;
+      return true;
+    };
+
+    /** How far below the middle of its square a part's lowest corner is, measured along `n`: the part placed by `m`, and so deep in its own sides. */
+    const footOf = (m: number[], depth: number, n: Vec) => {
+      let least = Infinity;
+      for (let i = 0; i < 8; i += 1) {
+        const x = i & 1 ? 0.5 : -0.5;
+        const y = i & 2 ? 0.5 : -0.5;
+        const z = i & 4 ? depth : 0;
+        least = Math.min(
+          least,
+          (m[0] * x + m[3] * y + m[6] * z) * n[0] + (m[1] * x + m[4] * y + m[7] * z) * n[1] + (m[2] * x + m[5] * y + m[8] * z) * n[2],
+        );
+      }
+      return least;
+    };
+
+    /**
+     * A vine. Its stem creeps out across the page from under the flower it
+     * began with, winding as it goes and keeping clear of the edges. Every so
+     * far along it another of the flower opens on a stalk, well away from the
+     * last, to one side and then the other, standing on the page the way the
+     * first one does. All of it is the one figure: each flower is another part
+     * of it, and its square grows to hold them, so it is picked up, turned and
+     * pulled out as one thing.
+     */
+    const grow = (s: Figure, dt: number) => {
+      const seed = s.parts.find((part) => naturedOf(part) === "vine");
+      const span = spanOf(s);
+      if (!seed || span <= 0.5) return;
+      const first = s.opening.find((each) => each.part === seed);
+      const seedM = first ? first.m : seed.m;
+      const seedDeep = first ? first.deep : seed.deep;
+      if (!s.vines.length) {
+        /* A block is from now on as it stands: tipping it any further would lift what grows from it off the page. */
+        if (!s.turned && Math.abs(s.height) > 0.5) s.turned = true;
+        /* The page, as the figure has it: which way along it, which way up it, and which way out of it, in the figure's own directions. */
+        const [across, upward] = uprightOf(s.X, s.Z);
+        const k = scaleOf(seedM);
+        const out: Vec = [across[2], upward[2], s.Z[2]];
+        const foot = footOf(seedM, depthOf(s, seed), out);
+        s.vines.push({
+          m: [
+            across[0] * k,
+            upward[0] * k,
+            s.Z[0] * k,
+            across[1] * k,
+            upward[1] * k,
+            s.Z[1] * k,
+            out[0] * k,
+            out[1] * k,
+            out[2] * k,
+            seedM[9] + out[0] * foot,
+            seedM[10] + out[1] * foot,
+            seedM[11] + out[2] * foot,
+          ],
+          path: [{ x: 0, y: 0 }],
+          stalks: [],
+          tip: { x: 0, y: 0 },
+          heading: Math.random() * Math.PI * 2,
+          curl: Math.random() * Math.PI * 2,
+          since: 0,
+          gone: 0,
+          made: 0,
+          most: FLOWERS,
+          side: Math.random() < 0.5 ? -1 : 1,
+          wide: STEM / 2 / Math.max(1, span * scaleOf(seedM)),
+        });
+      }
+      /* One that goes about takes its vine with it. The edges of the page are its own affair, and its vine keeps close, so that it stays something that can get about. */
+      const roaming = bound(s);
+      const between = roaming ? BETWEEN * 0.45 : BETWEEN;
+      const left = -width / 2 + 70;
+      const right = width / 2 - 70;
+      const bottom = dockTop + 60;
+      const top = tall / 2 - 60;
+      const reach = CREEP * dt;
+      const ahead: Vec[] = [];
+      let changed = false;
+      for (const vine of s.vines) {
+        if (vine.made >= vine.most || s.parts.length >= CROWD) continue;
+        const m = vine.m;
+        const scale = scaleOf(m);
+        /* How many pixels a side of its square is. */
+        const u = span * scale;
+        if (u < 1) continue;
+        const { tip } = vine;
+        const here = onPage(s, m, tip.x, tip.y);
+        /* It winds: one way and then the other, as far along again. */
+        let bend = 0.013 * Math.sin(vine.gone / 62 + vine.curl) * reach;
+        if (!roaming && (here.x < left || here.x > right || here.y < bottom || here.y > top)) {
+          /* Off toward an edge. Which way in its own square is back to the middle of the page? */
+          const xx = s.right[0] * m[0] + s.up[0] * m[1] + s.Z[0] * m[2];
+          const xy = s.right[1] * m[0] + s.up[1] * m[1] + s.Z[1] * m[2];
+          const yx = s.right[0] * m[3] + s.up[0] * m[4] + s.Z[0] * m[5];
+          const yy = s.right[1] * m[3] + s.up[1] * m[4] + s.Z[1] * m[5];
+          const det = xx * yy - xy * yx;
+          if (Math.abs(det) > 0.05 * scale * scale) {
+            const wx = (left + right) / 2 - here.x;
+            const wy = (bottom + top) / 2 - here.y;
+            const back = wrap(Math.atan2((xx * wy - xy * wx) / det, (wx * yy - wy * yx) / det) - vine.heading);
+            bend = Math.max(-0.035 * reach, Math.min(0.035 * reach, back));
+          }
+        } else if (roaming && Math.hypot(tip.x, tip.y) * u > LEASH * span * scaleOf(seedM) + 40) {
+          /* Far enough from where it began: back round toward that. */
+          const back = wrap(Math.atan2(-tip.y, -tip.x) - vine.heading);
+          bend = Math.max(-0.035 * reach, Math.min(0.035 * reach, back));
+        }
+        vine.heading = wrap(vine.heading + bend);
+        tip.x += (Math.cos(vine.heading) * reach) / u;
+        tip.y += (Math.sin(vine.heading) * reach) / u;
+        const lately = vine.path[vine.path.length - 1];
+        if (Math.hypot(tip.x - lately.x, tip.y - lately.y) * u >= 4) vine.path.push({ ...tip });
+        vine.since += reach;
+        vine.gone += reach;
+        /* Out past the edge of the figure's square: the square will have to grow, and a little further than it has got. */
+        const at = within(m, tip.x, tip.y, 0);
+        if (Math.abs(at[0]) > 0.5 || Math.abs(at[1]) > 0.5) {
+          ahead.push(within(m, tip.x + (Math.cos(vine.heading) * 70) / u, tip.y + (Math.sin(vine.heading) * 70) / u, 0));
+        }
+        if (vine.since < between) continue;
+
+        /* Another of it, a little smaller, on whichever side there is room. */
+        const seedPx = span * scaleOf(seedM);
+        const cells = Math.max(LEAST, Math.round((seedPx / CELL) * (0.5 + Math.random() * 0.45)));
+        /* How big it is beside the first one, and in sides of the vine's square. */
+        const shrunk = (cells * CELL) / seedPx;
+        const size = (cells * CELL) / u;
+        let spot: Point | null = null;
+        for (const side of [vine.side, -vine.side]) {
+          const out = vine.heading + (side * Math.PI) / 2;
+          const off = size * 0.5 + 12 / u;
+          const to = { x: tip.x + Math.cos(out) * off, y: tip.y + Math.sin(out) * off };
+          const c = within(m, to.x, to.y, 0);
+          const r = size * scale * 0.5;
+          const crowded = s.parts.some((part) => {
+            const o = s.opening.find((each) => each.part === part);
+            const theirs = o ? o.m : part.m;
+            return Math.hypot(c[0] - theirs[9], c[1] - theirs[10], c[2] - theirs[11]) < (r + scaleOf(theirs) * 0.5) * 0.9;
+          });
+          const where = onPage(s, m, to.x, to.y);
+          const room = r * span;
+          if (crowded) continue;
+          if (!roaming && (where.x < -width / 2 + room || where.x > width / 2 - room || where.y < dockTop + 16 + room || where.y > tall / 2 - room)) continue;
+          spot = to;
+          vine.side = -side;
+          break;
+        }
+        if (!spot) {
+          /* No room for one here: a little further on, then. */
+          vine.since = between * 0.8;
+          continue;
+        }
+        /* Facing as the first one faces, turned some notch round in its own plane. */
+        const notch = Math.round(((Math.random() - 0.5) * Math.PI * 2) / NOTCH) * NOTCH;
+        const cos = Math.cos(notch) * shrunk;
+        const sin = Math.sin(notch) * shrunk;
+        const facing = compose([...seedM.slice(0, 9), 0, 0, 0], [cos, sin, 0, -sin, cos, 0, 0, 0, shrunk, 0, 0, 0]);
+        /* As deep for its size as the one it came of, to the nearest cell. */
+        let deep = seedDeep * shrunk;
+        if (seedDeep !== 0 && Math.abs(s.height) > 0.5) {
+          const px = Math.round((deep * s.height) / CELL) * CELL;
+          deep = (Math.abs(px) >= CELL ? px : deep * s.height < 0 ? -CELL : CELL) / s.height;
+        }
+        /* Over its place on the stalk, with its lowest corner on the page. */
+        const out: Vec = [m[6] / scale, m[7] / scale, m[8] / scale];
+        const foot = footOf(facing, (deep * s.height) / (span * scaleOf(facing)), out);
+        const stands = within(m, spot.x, spot.y, 0);
+        const full = [...facing.slice(0, 9), stands[0] - out[0] * foot, stands[1] - out[1] * foot, stands[2] - out[2] * foot];
+        const part: Part = { sym: seed.sym, m: full, deep, lift: seed.lift, skin: seed.skin, gap: seed.gap };
+        if (Math.abs(s.height) < 0.5) {
+          /* Flat, one that lies on another stands proud of it. */
+          let bump = 0;
+          for (const below of s.parts) {
+            if (overlap(part, below)) bump = Math.max(bump, below.lift + tiersOf(below) + 1 - part.lift);
+          }
+          part.lift += bump;
+        }
+        const o: Opening = { part, m: full, deep, t: reduce.matches ? 1 : 0.06 };
+        unfold(o);
+        attach(s, part);
+        s.opening.push(o);
+        vine.stalks.push([{ ...tip }, spot]);
+        vine.made += 1;
+        vine.since = 0;
+        changed = true;
+      }
+      if (!ahead.length && !changed) return;
+      if (refit(s, ahead) || changed) {
+        s.rev += 1;
+        rebody(s);
+      }
+    };
+
+    /** Everything about one figure that moves on its own, for one frame. */
+    const step = (s: Figure, dt: number, k: number) => {
+      const mine = mineOf(s);
+      s.pulse *= Math.exp(-dt / 140);
+
+      if (!bound(s)) {
+        settle(s);
+
+        if (s.goal && mine === null) {
+          s.mid = [s.mid[0] + (s.goal.x - s.mid[0]) * k * 0.6, s.mid[1] + (s.goal.y - s.mid[1]) * k * 0.6, s.mid[2]];
+          if (Math.hypot(s.goal.x - s.mid[0], s.goal.y - s.mid[1]) < 0.5) s.goal = null;
+        }
+
+        /* Left alone, whoever moved last is drawn to the nearest whole cell, or all the way back in, and a flat symbol to the nearest notch round. */
+        if (!s.single && mine !== "a" && mine !== "b") {
+          const cells = Math.round(spanOf(s) / CELL);
+          const goal = cells < LEAST ? 0 : cells * CELL * Math.SQRT2;
+          const next = Math.abs(goal - s.apart) < 0.05 ? goal : s.apart + (goal - s.apart) * k;
+          const way = s.anchor === "a" ? 1 : -1;
+          const fixed = see(s, (-way * s.apart) / 2, 0, 0);
+          s.apart = next;
+          if (!s.turned && goal > 0) {
+            const angle = Math.atan2(s.dir.y, s.dir.x);
+            const notch = Math.round(angle / NOTCH) * NOTCH;
+            const to = Math.abs(notch - angle) < 0.0005 ? notch : angle + (notch - angle) * k;
+            s.dir = { x: Math.cos(to), y: Math.sin(to) };
+            settle(s);
+          }
+          const half = (way * next) / 2;
+          s.mid = [fixed[0] + s.X[0] * half, fixed[1] + s.X[1] * half, fixed[2] + s.X[2] * half];
+          if (goal === 0 && next < 0.5) {
+            Object.assign(s, { single: true, apart: 0, height: 0, third: 0, turned: false, homing: false, mid: fixed });
+            s.spin.rate = 0;
+          }
+        }
+
+        const wanted = !s.single && spanOf(s) / CELL >= ROOM;
+        s.third += ((wanted ? 1 : 0) - s.third) * k;
+        if (mine === "c" && !wanted) held = null;
+        /* While its depth or the spacing of its row is in the hand, the depth is whatever the hand makes it. */
+        if ((mine !== "c" && mine !== "gap") || !wanted) {
+          const goal = wanted ? rested(s) : 0;
+          s.height = Math.abs(goal - s.height) < 0.05 ? goal : s.height + (goal - s.height) * k;
+        }
+
+        /* The third keeps to the upper corner while the symbol is flat and has not been turned. */
+        if (!s.turned && Math.abs(s.height) < 0.5 && mine !== "c" && s.dir.x * s.side < -0.2) s.side = -s.side;
+
+        if (mine !== "turn" && s.spin.rate > 0) {
+          turn(s, [-s.spin.y, s.spin.x, 0], s.spin.rate * dt);
+          s.spin.rate *= Math.exp(-dt / GLIDE);
+          if (s.spin.rate < 0.00004) s.spin.rate = 0;
+        }
+        if (s.homing) {
+          /* The one turn that would put it back, and a share of it. */
+          const [X, Y, Z] = rest(s);
+          const m = (i: number, j: number) => X[i] * s.X[j] + Y[i] * s.Y[j] + Z[i] * s.Z[j];
+          const angle = Math.acos(Math.max(-1, Math.min(1, (m(0, 0) + m(1, 1) + m(2, 2) - 1) / 2)));
+          if (angle < 0.004) {
+            s.homing = false;
+            s.turned = false;
+          } else {
+            const axis: Vec = [m(2, 1) - m(1, 2), m(0, 2) - m(2, 0), m(1, 0) - m(0, 1)];
+            const length = Math.hypot(...axis);
+            turn(s, length < 0.00001 ? [0, 1, 0] : [axis[0] / length, axis[1] / length, axis[2] / length], angle * k);
+          }
+        }
+        settle(s);
+      }
+
+      if (s.alive && !s.single && mine === null && has(s, "vine")) grow(s, dt);
+      if (s.opening.length) {
+        /* Its new flowers open, out to their size and their depth. */
+        const open = reduce.matches ? 1 : k * 0.3;
+        for (const o of s.opening) {
+          o.t += (1 - o.t) * open;
+          if (o.t > 0.996) o.t = 1;
+          unfold(o);
+        }
+        if (s.opening.some((o) => o.t === 1)) {
+          /* One that has opened is something to knock against, at its full size. */
+          s.opening = s.opening.filter((o) => o.t < 1);
+          s.rev += 1;
+          rebody(s);
+        }
+      }
+
+      /* Whether it has come to rest, and whether where it rests is where its form is finished. */
+      const cells = Math.round(spanOf(s) / CELL);
+      s.eased =
+        !s.single &&
+        Math.abs(s.apart - cells * CELL * Math.SQRT2) < 0.01 &&
+        Math.abs(s.height - rested(s)) < 0.01 &&
+        !s.homing &&
+        s.spin.rate === 0 &&
+        !s.goal;
+      const form = s.single || Math.abs(s.height) <= CELL / 2 ? null : finish(s, s.height);
+      const done = form && Math.abs(form.at - s.height) < 0.75 ? form.name : null;
+      if (done && !s.done && mine === null) s.pulse = 1;
+      s.done = done;
+
+      const half = s.apart / 2;
+      s.a = see(s, -half, 0, 0);
+      s.b = see(s, half, 0, 0);
+      s.c = see(s, 0, half, s.height);
+
+      /* The room it takes on the screen, dots and all. */
+      const corners = [s.a, s.b, s.c, see(s, 0, -half, 0), see(s, 0, half, 0), see(s, -half, 0, s.height)];
+      corners.push(see(s, half, 0, s.height), see(s, 0, -half, s.height));
+      s.box = [
+        Math.min(...corners.map((p) => p[0])) - R,
+        Math.min(...corners.map((p) => p[1])) - R,
+        Math.max(...corners.map((p) => p[0])) + R,
+        Math.max(...corners.map((p) => p[1])) + R,
+      ];
+      /* A ship off the page is bigger or smaller about its middle, and so is the room it takes. */
+      const rise = s.mind?.rise ?? 0;
+      if (rise !== 0) {
+        const grown = loom(rise);
+        const middle = see(s, 0, 0, s.height / 2);
+        s.box = [
+          middle[0] + (s.box[0] - middle[0]) * grown,
+          middle[1] + (s.box[1] - middle[1]) * grown,
+          middle[0] + (s.box[2] - middle[0]) * grown,
+          middle[1] + (s.box[3] - middle[1]) * grown,
+        ];
+      }
+
+      /* A block's dots are only there while the pointer is on it or by it, and never while its body is what moves it. Before there is a block, they always are, unless it came of another, or has grown: then they are far apart, and off by themselves. */
+      const around = (margin: number) =>
+        pointer !== null &&
+        !band &&
+        pointer.x >= s.box[0] - margin &&
+        pointer.x <= s.box[2] + margin &&
+        pointer.y >= s.box[1] - margin &&
+        pointer.y <= s.box[3] + margin;
+      const rate = (over: number) => (reduce.matches ? 1 : 1 - Math.exp(-dt / over));
+      if (!bound(s) && ((floorsOf(s) === 0 && !((s.quiet || s.vines.length > 0) && !s.single)) || mine !== null || around(NEAR))) {
+        s.away = 0;
+        s.dots += (1 - s.dots) * rate(SHOW);
+      } else {
+        s.away += dt;
+        if (s.away > LINGER || bound(s)) s.dots += (0 - s.dots) * rate(FADE);
+      }
+      /* Its room is not there at all until the pointer is on it, or it is in the hand, and never while it is off the page. */
+      const shown = !s.single && (mine !== null || around(0)) && Math.abs(rise) < 1;
+      s.room += ((shown ? 1 : 0) - s.room) * rate(shown ? SHOW : FADE);
+      /* And stays lit for as long as it is picked, or the band is on it. */
+      const lit = s.picked || (band !== null && dragged > CLICK && crossed(s));
+      s.glow += ((lit ? 1 : 0) - s.glow) * rate(SHOW);
+    };
+
+    /** Fill one layer of one part in again, at a new depth. */
+    const redraw = (d: Drawn, depth: number) => {
+      fill(d.layer, depth, d.part.lift, d.buffers, d.part.gap);
+      const b = d.buffers;
+      let geometry = d.mesh.geometry;
+      if (b.position !== d.position || b.index !== d.index) {
+        geometry.dispose();
+        geometry = new THREE.BufferGeometry();
+        for (const name of ["position", "normal", "pillow"] as const) {
+          const attribute = new THREE.BufferAttribute(b[name], 3);
+          attribute.setUsage(THREE.DynamicDrawUsage);
+          geometry.setAttribute(name, attribute);
+        }
+        const index = new THREE.BufferAttribute(b.index, 1);
+        index.setUsage(THREE.DynamicDrawUsage);
+        geometry.setIndex(index);
+        d.mesh.geometry = geometry;
+        d.position = b.position;
+        d.index = b.index;
+      } else {
+        geometry.attributes.position.needsUpdate = true;
+        geometry.attributes.normal.needsUpdate = true;
+        geometry.attributes.pillow.needsUpdate = true;
+        if (geometry.index) geometry.index.needsUpdate = true;
+      }
+      geometry.setDrawRange(0, b.count);
+      /* Only for finding what the pointer is on: generous, since a form can swell past its sketch. */
+      if (!geometry.boundingSphere) geometry.boundingSphere = new THREE.Sphere();
+      geometry.boundingSphere.center.set(0, 0, depth / 2);
+      geometry.boundingSphere.radius = Math.hypot(1, Math.abs(depth) / 2 + 0.2);
+      /* A drawing has no shadow. */
+      d.mesh.castShadow = depth !== 0;
+    };
+
+    /** Draw a vine: its stem as a ribbon, its stalks, and while it is growing a bud at the end of it. */
+    const ribbon = (stem: Stem, vine: Vine, growing: boolean) => {
+      const line = [...vine.path, vine.tip];
+      const w = vine.wide;
+      const corners = Math.max(0, line.length - 1) * 6 + vine.stalks.length * 6 + (growing ? 24 : 0);
+      let geometry = stem.mesh.geometry;
+      let position = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+      if (!position || stem.room < corners) {
+        geometry.dispose();
+        geometry = new THREE.BufferGeometry();
+        stem.room = Math.max(384, corners * 2);
+        position = new THREE.BufferAttribute(new Float32Array(stem.room * 3), 3);
+        position.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute("position", position);
+        stem.mesh.geometry = geometry;
+      }
+      const out = position.array as Float32Array;
+      let n = 0;
+      /* Just behind the sketch, so a flat flower lies on it. */
+      const z = -0.003;
+      const put = (p: Point) => {
+        out[n] = p.x;
+        out[n + 1] = p.y;
+        out[n + 2] = z;
+        n += 3;
+      };
+      const quad = (a: Point, b: Point, c: Point, d: Point) => [a, b, c, a, c, d].forEach(put);
+      /* Either side of the line at each point of it, square to the way it is going there. */
+      const sides = line.map((p, i): [Point, Point] => {
+        const a = line[Math.max(0, i - 1)];
+        const b = line[Math.min(line.length - 1, i + 1)];
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const nx = (-(b.y - a.y) / length) * w;
+        const ny = ((b.x - a.x) / length) * w;
+        return [
+          { x: p.x + nx, y: p.y + ny },
+          { x: p.x - nx, y: p.y - ny },
+        ];
+      });
+      for (let i = 0; i < line.length - 1; i += 1) quad(sides[i][0], sides[i][1], sides[i + 1][1], sides[i + 1][0]);
+      for (const [from, to] of vine.stalks) {
+        const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+        const nx = (-(to.y - from.y) / length) * w * 0.75;
+        const ny = ((to.x - from.x) / length) * w * 0.75;
+        quad({ x: from.x + nx, y: from.y + ny }, { x: from.x - nx, y: from.y - ny }, { x: to.x - nx, y: to.y - ny }, { x: to.x + nx, y: to.y + ny });
+      }
+      if (growing) {
+        const r = w * 3;
+        for (let i = 0; i < 8; i += 1) {
+          const from = (i / 8) * Math.PI * 2;
+          const to = ((i + 1) / 8) * Math.PI * 2;
+          put(vine.tip);
+          put({ x: vine.tip.x + Math.cos(from) * r, y: vine.tip.y + Math.sin(from) * r });
+          put({ x: vine.tip.x + Math.cos(to) * r, y: vine.tip.y + Math.sin(to) * r });
+        }
+      }
+      position.needsUpdate = true;
+      geometry.setDrawRange(0, n / 3);
+      /* For finding what the pointer is on. */
+      geometry.computeBoundingSphere();
+    };
+
+    /** A figure's vines are drawn in it, each in the plane of the flower it grew from, so they go wherever it goes. */
+    const stems = (s: Figure) => {
+      while (s.stems.length > s.vines.length) {
+        const gone = s.stems.pop() as Stem;
+        s.group.remove(gone.holder);
+        gone.mesh.geometry.dispose();
+      }
+      s.vines.forEach((vine, i) => {
+        let stem = s.stems[i];
+        if (!stem) {
+          const holder = house(s.group, vine.m);
+          const mesh = new THREE.Mesh(new THREE.BufferGeometry(), stemLook);
+          mesh.frustumCulled = false;
+          holder.add(mesh);
+          stem = { holder, mesh, room: 0, key: "" };
+          s.stems.push(stem);
+        }
+        seat(stem.holder, vine.m);
+        const growing = s.alive && vine.made < vine.most;
+        const key = [vine.path.length, vine.stalks.length, vine.tip.x, vine.tip.y, growing, vine.wide].join("|");
+        if (key === stem.key) return;
+        stem.key = key;
+        ribbon(stem, vine, growing);
+      });
+    };
+
+    /** Put a figure's meshes where the figure is. */
+    const pose = (s: Figure) => {
+      const span = spanOf(s);
+      const [right, up] = uprightOf(s.X, s.Z);
+      s.right = right;
+      s.up = up;
+      const visible = !s.single && span > 0.5;
+      s.group.visible = visible;
+      if (!visible) {
+        s.cage.group.visible = false;
+        return;
+      }
+      /* A part is wherever it has got to: a flower opens, and a square that grows moves everything in it. */
+      for (const [part, holder] of s.holders) seat(holder, part.m);
+      stems(s);
+      for (const d of s.drawn) {
+        const depth = depthOf(s, d.part);
+        /* Not for a difference that is only the arithmetic's. */
+        if (!(Math.abs(depth - d.depth) < 1e-9) || d.part.gap !== d.gap) {
+          d.depth = depth;
+          d.gap = d.part.gap;
+          redraw(d, depth);
+        }
+        if (d.part.skin !== d.skin) {
+          d.skin = d.part.skin;
+          d.mesh.material = skins[d.skin].material(d.layer.slot, d.layer.color);
+          d.mesh.material.shadowSide = THREE.DoubleSide;
+        }
+      }
+      const room = extent(s, right, up);
+      s.low = room.low;
+      s.high = room.high;
+      /* A ship off the page is nearer or further: bigger or smaller, about its middle. */
+      const rise = s.mind?.rise ?? 0;
+      const grown = loom(rise);
+      const stands = (room.highest - room.lowest) * grown;
+      /* Above, it is as far off the page as it has risen. Behind, all of it is under the page by the time it is all the way down. */
+      const off = rise >= 0 ? rise : (Math.max(rise, -SINK) / SINK) * (stands + 8);
+      s.floor = off;
+      s.roof = off + stands;
+      /* A drawing has no shadow until it leaves the page. */
+      for (const d of s.drawn) d.mesh.castShadow = d.depth !== 0 || rise > 2;
+      /* However it is turned, its lowest corner is on the page unless it has left it: how far off the page its middle is changes nothing but its shadow. */
+      const z = 1.5 - room.lowest * grown + off;
+      const slip = (s.height / 2) * (1 - grown);
+      const place = (group: THREE.Group, k: number) => {
+        group.matrix.set(
+          right[0] * k, up[0] * k, s.Z[0] * k, s.mid[0] + s.Z[0] * slip,
+          right[1] * k, up[1] * k, s.Z[1] * k, s.mid[1] + s.Z[1] * slip,
+          right[2] * k, up[2] * k, s.Z[2] * k, z,
+          0, 0, 0, 1,
+        );
+        group.matrixWorldNeedsUpdate = true;
+      };
+      /* One that is awake and has nowhere to go breathes. */
+      const breath = s.alive && !roams(s) && !reduce.matches ? 0.028 * Math.sin(clock / 430 + s.mid[0] * 0.02) : 0;
+      place(s.group, span * grown * (1 + 0.06 * s.pulse + breath));
+
+      const alpha = Math.max(Math.min(1, s.room), s.glow);
+      s.cage.group.visible = alpha > 0.01;
+      if (alpha <= 0.01) return;
+      place(s.cage.group, span * grown);
+      /* Just clear of the symbol at both ends, so a flat one lies on its shading. The near side only comes in as there gets to be depth. */
+      const pad = 0.75 / span;
+      const thick = Math.min(1, ((room.high - room.low) * span) / 10);
+      for (const look of [s.cage.back, s.cage.front]) {
+        look.uniforms.uZ.value.set(room.low - pad, room.high + pad);
+        look.uniforms.uFrom.value.set(s.anchor === "a" ? -0.5 : 0.5, s.anchor === "a" ? 0.5 : -0.5);
+        look.uniforms.uPer.value = span / (CELL * RULE);
+        look.uniforms.uAlpha.value = look === s.cage.front ? alpha * thick : alpha;
+        /* Picked, its ruling is magenta, and there is more of it. */
+        look.uniforms.uInk.value.set(0.043 + (1 - 0.043) * s.glow, 0.043 + (0.122 - 0.043) * s.glow, 0.043 + (0.769 - 0.043) * s.glow);
+        look.uniforms.uRule.value = (look === s.cage.front ? 0.07 : 0.15) * (1 + 1.7 * s.glow);
+      }
+    };
+
+    const dot = (p: Vec, radius: number) => {
+      ctx.beginPath();
+      ctx.arc(width / 2 + p[0], tall / 2 - p[1], radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    };
+
+    /** The edges of a figure's room, as a marquee: the ones behind it fainter. */
+    const edges = (s: Figure, alpha: number, offset: number, picked: boolean) => {
+      /* As big as it is drawn, if it is a ship off the page. */
+      const grown = loom(s.mind?.rise ?? 0);
+      const span = spanOf(s) * grown;
+      const slip = (s.height / 2) * (1 - grown);
+      const corner = (i: number): Point => {
+        const x = i & 1 ? 0.5 : -0.5;
+        const y = i & 2 ? 0.5 : -0.5;
+        const z = i & 4 ? s.high : s.low;
+        return {
+          x: width / 2 + s.mid[0] + s.Z[0] * slip + (s.right[0] * x + s.up[0] * y + s.Z[0] * z) * span,
+          y: tall / 2 - (s.mid[1] + s.Z[1] * slip + (s.right[1] * x + s.up[1] * y + s.Z[1] * z) * span),
+        };
+      };
+      const flat = (s.high - s.low) * span < 0.5;
+      /* Which of its six sides face the viewer. */
+      const toward = [s.right[2], s.up[2], s.Z[2]];
+      const faces = (axis: number, far: boolean) => (far ? toward[axis] : -toward[axis]) > 0.0001;
+      ctx.setLineDash([5, 4]);
+      ctx.lineDashOffset = offset;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = picked ? MAGENTA : INK;
+      for (let i = 0; i < 8; i += 1) {
+        for (let axis = 0; axis < 3; axis += 1) {
+          const bit = 1 << axis;
+          if (i & bit) continue;
+          if (flat && (axis === 2 || i & 4)) continue;
+          const seen = flat || [0, 1, 2].some((other) => other !== axis && faces(other, (i & (1 << other)) !== 0));
+          const p = corner(i);
+          const q = corner(i | bit);
+          ctx.globalAlpha = alpha * (picked ? (seen ? 0.85 : 0.32) : seen ? 0.5 : 0.16);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+    };
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(64, now - last);
+      last = now;
+      const k = reduce.matches ? 1 : 1 - Math.exp(-dt / SETTLE);
+      TIME.value = now / 1000;
+      /* The room swings slowly from side to side, so a block that is standing still still glints. */
+      if (!reduce.matches) scene.environmentRotation.y = Math.sin(now / 5200) * 0.55;
+
+      clock = now;
+      for (const s of [...figures]) step(s, dt, k);
+      fall(dt, now);
+      for (const s of figures) pose(s);
+      if (crumbs.length) {
+        /* What a saw has taken off falls away, turning, and is gone. */
+        const seconds = dt / 1000;
+        crumbs = crumbs.filter((crumb) => {
+          const age = now - crumb.born;
+          if (age >= crumb.life) {
+            scene.remove(crumb.mesh);
+            return false;
+          }
+          crumb.vy -= 1500 * seconds;
+          crumb.mesh.position.x += crumb.vx * seconds;
+          crumb.mesh.position.y += crumb.vy * seconds;
+          crumb.mesh.rotateOnAxis(crumb.axis, crumb.rate * seconds);
+          const left = Math.min(1, (crumb.life - age) / (crumb.life * 0.45));
+          crumb.mesh.scale.set(crumb.size * left, crumb.size * left, crumb.thick * left);
+          return true;
+        });
+      }
+      renderer.render(scene, camera);
+
+      /* Under everything: where the ships have been. */
+      btx.clearRect(0, 0, width, tall);
+      btx.lineCap = "round";
+      btx.lineJoin = "round";
+      btx.strokeStyle = INK;
+      for (const s of figures) {
+        const trail = s.mind?.trail;
+        if (trail && trail.length > 1) {
+          for (let i = 1; i < trail.length; i += 1) {
+            const along = i / trail.length;
+            /* Thicker where it was nearer, and fainter where it was behind the page. */
+            btx.globalAlpha = 0.45 * along * along * Math.min(1, trail[i].k);
+            btx.lineWidth = (1 + 2.5 * along) * trail[i].k;
+            btx.beginPath();
+            btx.moveTo(width / 2 + trail[i - 1].x, tall / 2 - trail[i - 1].y);
+            btx.lineTo(width / 2 + trail[i].x, tall / 2 - trail[i].y);
+            btx.stroke();
+          }
+        }
+      }
+      btx.globalAlpha = 1;
+
+      ctx.clearRect(0, 0, width, tall);
+      /* What is picked or in the hand has its edges on the march. */
+      const march = reduce.matches ? 0 : -((now / 42) % 9);
+      for (const s of figures) {
+        const alpha = Math.max(0, Math.min(1, s.dots));
+        const lit = s.picked || mineOf(s) !== null || s.glow > 0.5;
+        if (!s.single && s.apart > 1) {
+          const room = Math.max(Math.min(1, s.room), s.glow);
+          if (room > 0.01) edges(s, room, lit ? march : 0, s.glow > 0.5);
+        } else if (s.glow > 0.01) {
+          /* A picked dot has a ring. */
+          ctx.globalAlpha = s.glow * 0.85;
+          ctx.strokeStyle = MAGENTA;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 3]);
+          ctx.lineDashOffset = march;
+          ctx.beginPath();
+          ctx.arc(width / 2 + s.a[0], tall / 2 - s.a[1], R + 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (alpha < 0.01) continue;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 1.5;
+        ctx.fillStyle = INK;
+        ctx.strokeStyle = GROUND;
+        /* Until anything has been touched, the one dot breathes, to say it can be. */
+        dot(s.a, touched ? R : R * (1 + 0.08 * Math.sin(now / 520)));
+        if (!s.single) dot(s.b, R);
+        if (s.third > 0.01) dot(s.c, R * s.third);
+      }
+      /* The knob that spaces a picked figure's row out, on an edge of its room. */
+      for (const s of figures) {
+        if (s.glow < 0.01 || s.single) continue;
+        const run = held?.kind === "gap" && held.shape === s && slide ? slide : track(s);
+        if (!run) continue;
+        const x = width / 2 + run.from.x;
+        const y = tall / 2 - run.from.y;
+        const ux = run.dir.x;
+        const uy = -run.dir.y;
+        const reach = (gapOf(s) / SPACE_MOST) * run.length;
+        ctx.globalAlpha = s.glow;
+        ctx.strokeStyle = MAGENTA;
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + ux * run.length, y + uy * run.length);
+        for (const end of [0, run.length]) {
+          ctx.moveTo(x + ux * end - uy * 4, y + uy * end + ux * 4);
+          ctx.lineTo(x + ux * end + uy * 4, y + uy * end - ux * 4);
+        }
+        ctx.stroke();
+        ctx.lineCap = "butt";
+        ctx.fillStyle = MAGENTA;
+        ctx.strokeStyle = GROUND;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x + ux * reach, y + uy * reach, KNOB, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (band && dragged > CLICK) {
+        const x = width / 2 + Math.min(band.from.x, band.to.x);
+        const y = tall / 2 - Math.max(band.from.y, band.to.y);
+        const w = Math.abs(band.to.x - band.from.x);
+        const h = Math.abs(band.to.y - band.from.y);
+        ctx.globalAlpha = 0.07;
+        ctx.fillStyle = MAGENTA;
+        ctx.fillRect(x, y, w, h);
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = MAGENTA;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = march;
+        ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
+        ctx.setLineDash([]);
+      }
+      ctx.globalAlpha = 1;
+
+      /* The page reports on the figure in front. */
+      const s = figures[figures.length - 1];
+      const cells = s ? Math.round(spanOf(s) / CELL) : 0;
+      const floors = s ? floorsOf(s) : 0;
+      const chosen = pickedOnes();
+      const mergeable = chosen.filter((f) => !f.single).length;
+      const one = !s || s.single ? 1 : cells < LEAST ? 2 : s.alive ? 9 : floors === 0 ? 3 : s.weight ? 6 : s.turned ? 5 : 4;
+      const only = chosen.length === 1 ? chosen[0] : null;
+      const stage = chosen.length > 1 ? 7 : only && !only.single && only.alive ? 9 : only && repeats(only) ? 8 : one;
+      /* The tools come in with the first symbol. */
+      if (mergeable > 1 || figures.some((f) => !f.single && spanOf(f) / CELL >= LEAST)) made = true;
+      /* What Animate would act on, and what that is being. With nothing picked that is everything, and it only counts as awake if all of it is. */
+      const drawn = figures.filter((f) => !f.single && spanOf(f) / CELL >= LEAST);
+      const mine = chosen.filter((f) => drawn.includes(f));
+      const subject = mine.length ? mine[mine.length - 1] : s && drawn.includes(s) ? s : drawn[drawn.length - 1];
+      const awake = mine.length ? subject.alive : drawn.length > 0 && drawn.every((f) => f.alive);
+      const nature = subject && awake ? naturesOf(subject).map((each) => NATURE_NAMES[each]).join(" + ") : "";
+      const two = (value: number) => (value < 0 ? "-" : "") + String(Math.abs(value)).padStart(2, "0");
+      const across = one >= 3 ? two(cells) : "--";
+      const deep = one >= 3 ? two(floors) : "--";
+      const skin = s && !s.single ? skins[s.parts[0].skin].name : skins[0].name;
+      const form = s?.done ?? "";
+      const next = [stage, across, deep, made, skin, s?.weight, form, mergeable, past.length > 0, nature].join("|");
+      if (next !== shown) {
+        shown = next;
+        root.dataset.stage = String(stage);
+        if (made) root.dataset.made = "";
+        else delete root.dataset.made;
+        if (axes.length >= 3) {
+          axes[0].textContent = across;
+          axes[1].textContent = across;
+          axes[2].textContent = deep;
+        }
+        skinName.textContent = skin;
+        weightName.textContent = s?.weight ? "On" : "Off";
+        weightButton.setAttribute("aria-pressed", s?.weight ? "true" : "false");
+        animateName.textContent = nature || "Off";
+        animateButton.setAttribute("aria-pressed", nature ? "true" : "false");
+        formName.textContent = form;
+        mergeName.textContent = mergeable > 1 ? String(mergeable) : "Select 2";
+        mergeButton.disabled = mergeable < 2;
+        undoButton.disabled = past.length === 0;
+      }
+    };
+
+    /**
+     * A row of ships is as many ships. Woken, each is the one of the row it
+     * was, where it stood, and from then on goes its own way: they leave in a
+     * fan, and no two have the same pace.
+     */
+    const deploy = (s: Figure): Figure[] | null => {
+      const part = s.parts[0];
+      if (s.parts.length !== 1 || naturedOf(part) !== "ship" || !repeats(s)) return null;
+      const phase = phaseOf(s);
+      if (!phase) return null;
+      /* One that is not yet half there is not one. */
+      const count = phase.whole + (phase.part >= 0.5 ? 1 : 0);
+      if (count < 2) return null;
+      const pitch = phase.unit * (1 + part.gap);
+      const nose = noseOf(s);
+      const ships: Figure[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const mid = see(s, 0, 0, phase.way * i * pitch);
+        const ship = figure([clone(part)], mid[0], mid[1]);
+        const fan = nose + (i / (count - 1) - 0.5) * 1.5;
+        Object.assign(ship, {
+          mid,
+          dir: { ...s.dir },
+          side: s.side,
+          anchor: s.anchor,
+          single: false,
+          apart: s.apart,
+          height: phase.way * phase.unit,
+          third: 1,
+          turned: true,
+          X: vec(s.X),
+          Y: vec(s.Y),
+          Z: vec(s.Z),
+          weight: s.weight,
+          alive: true,
+          quiet: true,
+          dots: 0,
+          pulse: 1,
+          kick: s.weight ? null : { x: Math.cos(fan) * 240, y: Math.sin(fan) * 240 },
+        });
+        ships.push(ship);
+      }
+      return ships;
+    };
+
+    /**
+     * Every shape there is, set out on the open part of the page in rows, each
+     * a block about half as deep as it is wide, or as deep as finishes its
+     * form, with more room round it than it takes up itself. They leave the
+     * dock from their own places.
+     */
+    const setOut = () => {
+      const frame = canvas.getBoundingClientRect();
+      const rectOf = (which: string) => root.querySelector<HTMLElement>(which)?.getBoundingClientRect();
+      const panel = rectOf(".sl-panel");
+      const head = rectOf(".sl-head");
+      const edge = rectOf(".sb-edge");
+      const tools = rectOf(".sb-tools");
+      /* Clear of the corner's text, the tools, what is said along the top, and the dock. */
+      let left = (panel ? panel.right - frame.left : 0) + 48;
+      let right = (tools ? tools.left - frame.left : width) - 48;
+      if (right - left < 360) {
+        left = 24;
+        right = width - 24;
+      }
+      const top = Math.max(head ? head.bottom - frame.top : 0, edge ? edge.bottom - frame.top : 0) + 36;
+      const bottom = tall / 2 - dockTop - 36;
+      const w = Math.max(120, right - left);
+      const h = Math.max(120, bottom - top);
+      const count = shapes.length;
+      /* As many across as leaves each the biggest square, and rather a full last row than not. */
+      let columns = 1;
+      let best = 0;
+      for (let c = 1; c <= count; c += 1) {
+        const rows = Math.ceil(count / c);
+        const cell = Math.min(w / c, h / rows) * (count % c === 0 ? 1.12 : 1);
+        if (cell > best) {
+          best = cell;
+          columns = c;
+        }
+      }
+      const rows = Math.ceil(count / columns);
+      const pitch = Math.min(w / columns, h / rows, SET_PITCH);
+      const cells = Math.max(SET_LEAST, Math.min(SET_MOST, Math.round((pitch * SHARE) / CELL)));
+      const cx = (left + right) / 2 - width / 2;
+      const cy = tall / 2 - (top + bottom) / 2;
+      mark();
+      unpick();
+      /* A dot that was never pulled apart is nothing yet, and would only be under them. */
+      figures.filter((s) => s.single).forEach(discard);
+      shapes.forEach((sym, i) => {
+        /* Down each column in turn, so that each goes more or less straight up from where it was in the dock. */
+        const column = Math.floor(i / rows);
+        const row = i % rows;
+        const inColumn = column === columns - 1 ? count - column * rows : rows;
+        const spot = { x: cx + (column - (columns - 1) / 2) * pitch, y: cy - (row - (inColumn - 1) / 2) * pitch };
+        const place = docked.indexOf(sym);
+        const from = places[place]?.getBoundingClientRect();
+        const start = from && !reduce.matches ? { x: from.left + from.width / 2 - frame.left - width / 2, y: tall / 2 - (from.top + from.height / 2 - frame.top) } : spot;
+        const s = figure(fresh(sym), start.x, start.y);
+        Object.assign(s, { single: false, apart: cells * CELL * Math.SQRT2, third: 1, quiet: true, dots: 0, pulse: 1 });
+        const deep = Math.max(1, Math.round(cells / 2)) * CELL;
+        s.height = finish(s, deep)?.at ?? deep;
+        settle(s);
+        /* It is the middle of the block that is put on the spot, not the middle of its back. */
+        const to = { x: spot.x - (s.Z[0] * s.height) / 2, y: spot.y - (s.Z[1] * s.height) / 2 };
+        if (start === spot) s.mid = [to.x, to.y, 0];
+        else s.goal = to;
+        figures.push(s);
+        if (place >= 0 && waiting[place]) {
+          waiting[place] = null;
+          places[place].dataset.empty = "";
+          refill(place);
+        }
+      });
+      touched = true;
+    };
+
+    /** The buttons. Effects and Weight act on whatever is picked, or on the figure in front, or with Shift on every one there is. Animate acts on whatever is picked, or on every one. */
+    actRef.current = (what, all) => {
+      if (held || band) return;
+      if (what === "undo") {
+        undo();
+        return;
+      }
+      if (what === "merge") {
+        merge();
+        return;
+      }
+      if (what === "every") {
+        setOut();
+        return;
+      }
+      if (what === "reset") {
+        mark();
+        [...figures].forEach(discard);
+        sweep();
+        figures = [figure(fresh(deal()), 0, 0)];
+        touched = false;
+        made = false;
+        return;
+      }
+      const chosen = pickedOnes();
+      const blocks = figures.filter((s) => !s.single && floorsOf(s) !== 0);
+      const frontmost = figures[figures.length - 1];
+      if (what === "effects") {
+        const drawn = figures.filter((s) => !s.single);
+        const mine = chosen.filter((s) => !s.single);
+        const target = mine[mine.length - 1] ?? (frontmost && !frontmost.single ? frontmost : blocks[blocks.length - 1]);
+        if (!target) return;
+        mark();
+        const next = (target.parts[0].skin + 1) % skins.length;
+        for (const s of all ? drawn : mine.length ? mine : [target]) {
+          s.parts.forEach((part) => (part.skin = next));
+          s.pulse = 1;
+        }
+        return;
+      }
+      if (what === "animate") {
+        /* Each does what is in its nature: a saw spins and wears things away, a ship flies, a flower sends out a vine, and anything else breathes. One made of several does all of it. */
+        const drawn = figures.filter((s) => !s.single && spanOf(s) / CELL >= LEAST);
+        const mine = chosen.filter((s) => drawn.includes(s));
+        const target = mine[mine.length - 1] ?? (frontmost && drawn.includes(frontmost) ? frontmost : drawn[drawn.length - 1]);
+        if (!target) return;
+        mark();
+        /* With nothing picked it is everything on the page: all of it is woken, unless all of it already is. */
+        const every = all || !mine.length;
+        const on = every ? drawn.some((s) => !s.alive) : !target.alive;
+        let lead: Figure = target;
+        for (const s of every ? drawn : mine) {
+          if (s.alive === on) continue;
+          unbody(s);
+          /* A row of ships wakes as so many ships. */
+          const ships = on ? deploy(s) : null;
+          if (ships) {
+            const place = figures.indexOf(s);
+            discard(s);
+            figures.splice(Math.max(0, place), 0, ...ships);
+            if (s === target) lead = ships[ships.length - 1];
+            continue;
+          }
+          s.alive = on;
+          s.homing = false;
+          s.spin.rate = 0;
+          s.goal = null;
+          s.pulse = 1;
+          /* A vine that has grown all it was going to grows on. */
+          if (on) for (const vine of s.vines) if (vine.made >= vine.most) vine.most = vine.made + FLOWERS;
+          /* One that is off about the page is let go of, so its room does not go round with it: it has to be caught to be picked again. */
+          if (on && roams(s)) s.picked = false;
+        }
+        front(lead);
+        return;
+      }
+      const mine = chosen.filter((s) => blocks.includes(s));
+      const target = mine[mine.length - 1] ?? (frontmost && blocks.includes(frontmost) ? frontmost : blocks[blocks.length - 1]);
+      if (!target || !physics) return;
+      mark();
+      const on = !target.weight;
+      for (const s of all ? blocks : mine.length ? mine : [target]) {
+        if (s.weight === on) continue;
+        unbody(s);
+        s.weight = on;
+        s.homing = false;
+        s.spin.rate = 0;
+        s.turned = true;
+        s.pulse = 1;
+      }
+      front(target);
+    };
+
+    figures = [figure(fresh(deal()), 0, 0)];
+
+    /* For looking the shapes over while working on them: every one laid out as a block, in one skin, as deep as asked or as its form wants. */
+    if (process.env.NODE_ENV !== "production") {
+      (window as unknown as { __symbolbuilder?: unknown }).__symbolbuilder = {
+        lay: (skin = 0, deep: number | "finish" = 3, cells = 8, only?: string[]) => {
+          [...figures].forEach(discard);
+          const chosen = only ? shapes.filter((sym) => only.includes(sym.id)) : shapes;
+          const columns = Math.ceil(Math.sqrt((chosen.length * width) / tall));
+          const rows = Math.ceil(chosen.length / columns);
+          chosen.forEach((sym, i) => {
+            const x = ((i % columns) + 0.5) / columns - 0.5;
+            const y = 0.5 - (Math.floor(i / columns) + 0.5) / rows;
+            const s = figure(fresh(sym, skin < 0 ? i % skins.length : skin), x * width * 0.78, y * tall * 0.8);
+            Object.assign(s, { single: false, apart: cells * CELL * Math.SQRT2, third: 1 });
+            s.height = deep === "finish" ? (finish(s, CELL * 3)?.at ?? CELL * 3) : deep * CELL;
+            figures.push(s);
+          });
+          touched = true;
+        },
+        names: () => shapes.map((sym) => `${sym.id}: ${sym.layers.length} layers, ${sym.form ?? "prism"}, ${JSON.stringify(sym.finishes)}`),
+        state: () =>
+          figures.map((s) => ({
+            parts: s.parts.map((part) => part.sym.id),
+            cells: Math.round(spanOf(s) / CELL),
+            height: Math.round(s.height * 100) / 100,
+            single: s.single,
+            turned: s.turned,
+            weight: s.weight,
+            picked: s.picked,
+            alive: s.alive,
+            nature: naturesOf(s).join("+"),
+            quiet: s.quiet,
+            gap: gapOf(s),
+            room: Math.round(s.room * 100) / 100,
+            floor: Math.round(s.floor),
+            roof: Math.round(s.roof),
+            flowers: s.vines.map((vine) => vine.made),
+            rings: s.parts.map((part) => part.sym.layers.reduce((sum, layer) => sum + layer.outlines.length, 0)),
+            done: s.done,
+            mid: [Math.round(s.mid[0]), Math.round(s.mid[1])],
+            dots: { a: s.a.slice(0, 2), b: s.b.slice(0, 2), c: s.c.slice(0, 2) },
+          })),
+        history: () => [past.length, future.length],
+        moving: () =>
+          figures
+            .filter((s) => s.body && s.mind)
+            .map((s) => {
+              const v = (s.body as Body).linvel();
+              return {
+                id: s.parts[0].sym.id,
+                speed: Math.round(Math.hypot(v.x, v.y)),
+                mass: Math.round((s.body as Body).mass()),
+                aim: s.mind?.aim,
+                nose: s.mind?.nose,
+                turn: (s.body as Body).rotation(),
+                rise: Math.round(s.mind?.rise ?? 0),
+                grown: Math.round(loom(s.mind?.rise ?? 0) * 100) / 100,
+                dodge: s.mind?.dodge ?? null,
+                at: [Math.round((s.body as Body).translation().x), Math.round((s.body as Body).translation().y)],
+              };
+            }),
+        clashes: () => clashes,
+        crumbs: () => crumbs.length,
+        placed: () =>
+          figures.map((s) => ({
+            span: spanOf(s),
+            height: s.height,
+            mid: s.mid,
+            right: s.right,
+            up: s.up,
+            Z: s.Z,
+            parts: s.parts.map((part) => ({ m: part.m, deep: part.deep, lift: part.lift })),
+            vines: s.vines.map((vine) => ({ m: vine.m, tip: vine.tip, points: vine.path.length, stalks: vine.stalks.length })),
+          })),
+      };
+    }
+
+    Physics.load().then(
+      (loaded) => {
+        if (gone) {
+          loaded.dispose();
+          return;
+        }
+        physics = loaded;
+        size();
+      },
+      () => {
+        /* Without it there is no weight; everything else still works. */
+      },
+    );
+
+    const watcher = new ResizeObserver(size);
+    watcher.observe(canvas);
+    size();
+    canvas.addEventListener("pointerdown", down);
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerup", lift);
+    canvas.addEventListener("pointercancel", lift);
+    canvas.addEventListener("pointerleave", leave);
+    canvas.addEventListener("dblclick", twice);
+    window.addEventListener("keydown", pressed);
+    raf = requestAnimationFrame(frame);
+
+    return () => {
+      gone = true;
+      cancelAnimationFrame(raf);
+      watcher.disconnect();
+      timers.forEach((timer) => window.clearTimeout(timer));
+      takers.forEach((off) => off());
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", lift);
+      canvas.removeEventListener("pointercancel", lift);
+      canvas.removeEventListener("pointerleave", leave);
+      canvas.removeEventListener("dblclick", twice);
+      window.removeEventListener("keydown", pressed);
+      [...figures].forEach(discard);
+      sweep();
+      stemLook.dispose();
+      past = [];
+      future = [];
+      boxShape.dispose();
+      physics?.dispose();
+      physics = null;
+      scene.environment?.dispose();
+      renderer.dispose();
+    };
+  }, []);
+
+  return (
+    <main className="sb" data-stage="1" ref={rootRef}>
+      <canvas className="sb-under" aria-hidden="true" />
+      <canvas
+        className="sb-scene"
+        role="img"
+        aria-label="A dot that pulls apart into a symbol, which a third dot pulls out into a block."
+      />
+      <canvas className="sb-dots" aria-hidden="true" />
+
+      <header className="sb-top">
+        <aside className="sb-edge">
+          <dl className="sb-axes" aria-label="Size of the figure, in cells">
+            {["X", "Y", "Z"].map((axis) => (
+              <div key={axis}>
+                <dt>{axis}</dt>
+                <dd data-axis={axis}>--</dd>
+              </div>
+            ))}
+          </dl>
+          {/* What the figure in front has become, when it is just as deep as makes it something. */}
+          <p className="sb-form" data-says="form" aria-live="polite" />
+          <div className="sb-steps">
+            <button className="sb-reset" type="button" data-tool="undo" onClick={() => actRef.current("undo", false)}>
+              Undo
+            </button>
+            <button className="sb-reset" type="button" onClick={() => actRef.current("reset", false)}>
+              Start over
+            </button>
+          </div>
+        </aside>
+      </header>
+
+      {/* Along the bottom: every shape, each as itself in one ink, and the button that sets them all out on the page. */}
+      <div className="sb-dock" role="group" aria-label="Dock">
+        {SKETCHES.map((sketch) => (
+          <button key={sketch.id} className="sb-place" type="button" aria-label={sketch.name}>
+            {/* Drawn once the page is up: a sketch can only be read where there is a browser to read it. */}
+            <svg className="sb-hint" viewBox="-0.5 -0.5 1 1" aria-hidden="true" />
+          </button>
+        ))}
+        <button className="sb-reset sb-every" type="button" onClick={() => actRef.current("every", false)}>
+          Add all
+        </button>
+      </div>
+
+      {/* Once there is a symbol: what it is made of, whether it is awake, whether it falls, and whether it is one thing or several. */}
+      <div className="sb-tools" role="group" aria-label="Block">
+        <button className="sb-tool" type="button" data-tool="effects" onClick={(event) => actRef.current("effects", event.shiftKey)}>
+          <span>Effects</span>
+          <span className="sb-says" data-says="skin">
+            Ink
+          </span>
+        </button>
+        <button
+          className="sb-tool"
+          type="button"
+          data-tool="animate"
+          aria-pressed="false"
+          onClick={(event) => actRef.current("animate", event.shiftKey)}
+        >
+          <span>Animate</span>
+          <span className="sb-says" data-says="animate">
+            Off
+          </span>
+        </button>
+        <button
+          className="sb-tool"
+          type="button"
+          data-tool="weight"
+          aria-pressed="false"
+          onClick={(event) => actRef.current("weight", event.shiftKey)}
+        >
+          <span>Weight</span>
+          <span className="sb-says" data-says="weight">
+            Off
+          </span>
+        </button>
+        <button className="sb-tool" type="button" data-tool="merge" onClick={() => actRef.current("merge", false)}>
+          <span>Merge</span>
+          <span className="sb-says" data-says="merge">
+            Select 2
+          </span>
+        </button>
+        <p className="sb-note">Shift + click for every one</p>
+      </div>
+
+      {/* The site's corner, over the top left. The line in it for the stage reached is shown by this page's data-stage. */}
+      {children}
+    </main>
+  );
+}

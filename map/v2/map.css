@@ -1,0 +1,19 @@
+/*
+ * The map, second cut. It stands on the economics page's sheet and adds only
+ * the hand: a pointer over the cube when it can be opened.
+ */
+.sl-map2 .sl-fig-surface {
+  cursor: default;
+}
+
+.sl-map2 .sl-fig-stage[data-open="false"] .sl-fig-surface[data-over] {
+  cursor: pointer;
+}
+
+.sl-map2 .sl-fig-stage[data-open="true"] .sl-fig-surface {
+  cursor: grab;
+}
+
+.sl-map2 .sl-fig-stage[data-open="true"] .sl-fig-surface[data-dragging] {
+  cursor: grabbing;
+}

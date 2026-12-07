@@ -1,0 +1,1412 @@
+import * as THREE from "three";
+import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
+import { SKETCHES, type Sketch } from "./shapes";
+
+/**
+ * A sketch, made ready to be a block. Its outlines are read out of the path
+ * data, set in a square one unit a side with its middle at nought and its top
+ * up, and every layer of it can be filled in at any depth: flat, it is the
+ * sketch as drawn.
+ *
+ * Most layers are pulled out straight, into a prism of their own outline that
+ * runs the whole way through, so the sketch reads the same from behind. A layer
+ * that lies on another is a little deeper than the one under it, at both ends,
+ * so no two faces ever share a plane and the upper one stands proud like an inlay.
+ *
+ * Some layers have a form of their own instead. Pulled out, the outline changes
+ * as it goes: a pentagon grows to a dodecahedron, a disc swells to a sphere.
+ * At a certain depth the form is finished, and the pull settles there. Pulled
+ * on past it, there is a space and then the form begins again, so that a deep
+ * block is a row of them, as far apart as it is told to keep them.
+ */
+
+export type P2 = { x: number; y: number };
+export type Outline = { outer: P2[]; holes: P2[][] };
+
+/** One place along a form, as a share of its depth: how big the outline is there and how far round. */
+export type Stop = { at: number; s: number; turn: number };
+
+export type Form =
+  /** Straight out. */
+  | { kind: "prism" }
+  /** Flat faces laid out from the plane of the sketch, and shown as far as the pull has got. Each one after the first is `turnEach` further round. */
+  | { kind: "reveal"; period: number; stops: Stop[]; turnEach: number }
+  /** A row of beads, always a whole number of them: each swells from a point to the outline and back. */
+  | { kind: "bead"; period: number }
+  /** The same, but the outline is drawn in from both sides rather than made smaller: a ring's torus. */
+  | { kind: "tube"; period: number; inset: number }
+  /**
+   * One torus for each of another layer's forms. It rides out on the pull, growing as that layer does, as far as the
+   * form's middle, and stays there: a hoop round the widest part of whatever the other layer becomes.
+   */
+  | { kind: "hoop"; period: number; inset: number; stops: Stop[] };
+
+/** A cut through a form at one depth: where it is, and which way the surface is heading there. */
+export type Station = {
+  z: number;
+  s: number;
+  turn: number;
+  inset: number;
+  ds: number;
+  dz: number;
+  di: number;
+  /** Nothing joins it to the cut before: it is the start of a piece of its own. */
+  apart?: boolean;
+};
+
+type Ring = {
+  points: P2[];
+  /** Which way out of the outline a corner faces, as the edge before it has it and as the edge after. */
+  arriving: P2[];
+  leaving: P2[];
+  /** What to take from a corner, per unit, to draw the outline in by that much. */
+  miter: P2[];
+};
+
+type LoftOutline = {
+  rings: Ring[];
+  /** What it grows and turns about. */
+  centre: P2;
+  /** Its end face as triangles, anticlockwise, counting through its rings in turn. */
+  caps: number[];
+};
+
+export type LayerTemplate = {
+  count: number;
+  /** Where each corner is in the plane of the sketch. */
+  xy: Float32Array;
+  /** Which end of the block it belongs to: -1 the far one, 1 the near one. */
+  end: Int8Array;
+  /** 1 if it sits a bevel in from that end (walls, and a bevel's outer edge), 0 if it is on the end itself. */
+  inset: Uint8Array;
+  /** 0 an end face, 1 a bevel, 2 a wall. */
+  kind: Uint8Array;
+  /** Which way out of the outline it faces, in the plane. */
+  n2: Float32Array;
+  /** A bevel corner: how far its normal is lifted out of the plane, in radians. */
+  lift: Float32Array;
+  /** How a flat face's normal leans out toward its edges, to give it more than one thing to reflect. */
+  pillow: Float32Array;
+  index: Uint32Array;
+};
+
+/** A convex piece of an outline, and what it grows and turns about if its layer has a form. */
+export type Piece = { points: P2[]; centre: P2 };
+
+export type SymbolLayer = {
+  color: string;
+  /** Which of the sketch's colours this is, counted from the first one drawn. */
+  slot: number;
+  /** How many layers it lies on. */
+  tier: number;
+  outlines: Outline[];
+  template: LayerTemplate;
+  form: Form;
+  loft: LoftOutline[];
+  /** The outline again as convex pieces, roughly, for things to knock against. None if it lies wholly on another layer. */
+  pieces: Piece[];
+};
+
+export type SymbolDef = {
+  id: string;
+  name: string;
+  source: string;
+  layers: SymbolLayer[];
+  /** What its form is called when it is finished, if it has one. */
+  form: string | null;
+  /** How deep one of each of its forms is, as a share of the square: it is finished at that depth, and again each time another is done. */
+  finishes: { step: number }[];
+};
+
+/** A bevel's width and depth, as a share of the square. */
+export const BEVEL = 0.016;
+/** What a layer stands proud of the one under it: always this, and this much more once the block has some depth. */
+const TIER_GAP = 0.0022;
+const TIER_STEP = 0.028;
+/** A corner sharper than this is a corner; anything gentler is a curve and is shaded as one. */
+const CREASE = Math.cos((32 * Math.PI) / 180);
+/** A bevel's normal at the wall and at the face, in radians out of the plane: not a true chamfer, so it reads as rounded. */
+const LIFT_WALL = (16 * Math.PI) / 180;
+const LIFT_FACE = (68 * Math.PI) / 180;
+/** How much more a wall's normal leans toward its ends than a face's does toward its edges. */
+const WALL_LEAN = 1.5;
+/** Points a curve is first cut into, and how far a point may be from the line before it is kept. */
+const CURVE = 24;
+const FINE = 0.0014;
+const COARSE = 0.011;
+const PHI = (1 + Math.sqrt(5)) / 2;
+const FIFTH = Math.PI / 5;
+
+/** The corners and triangles of one layer of one part, with room to grow. */
+export class Buffers {
+  position = new Float32Array(3 * 512);
+  normal = new Float32Array(3 * 512);
+  pillow = new Float32Array(3 * 512);
+  index = new Uint32Array(2048);
+  /** How many corners and how many indices are in use. */
+  verts = 0;
+  count = 0;
+
+  reset() {
+    this.verts = 0;
+    this.count = 0;
+  }
+
+  room(verts: number, indices: number) {
+    if ((this.verts + verts) * 3 > this.position.length) {
+      let size = this.position.length;
+      while ((this.verts + verts) * 3 > size) size *= 2;
+      for (const name of ["position", "normal", "pillow"] as const) {
+        const next = new Float32Array(size);
+        next.set(this[name].subarray(0, this.verts * 3));
+        this[name] = next;
+      }
+    }
+    if (this.count + indices > this.index.length) {
+      let size = this.index.length;
+      while (this.count + indices > size) size *= 2;
+      const next = new Uint32Array(size);
+      next.set(this.index.subarray(0, this.count));
+      this.index = next;
+    }
+  }
+
+  corner(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
+    const i = this.verts * 3;
+    this.position[i] = x;
+    this.position[i + 1] = y;
+    this.position[i + 2] = z;
+    this.normal[i] = nx;
+    this.normal[i + 1] = ny;
+    this.normal[i + 2] = nz;
+    this.pillow[i] = 0;
+    this.pillow[i + 1] = 0;
+    this.pillow[i + 2] = 0;
+    this.verts += 1;
+    return this.verts - 1;
+  }
+
+  triangle(a: number, b: number, c: number) {
+    this.index[this.count] = a;
+    this.index[this.count + 1] = b;
+    this.index[this.count + 2] = c;
+    this.count += 3;
+  }
+}
+
+const cross = (a: P2, b: P2, c: P2) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+function area(ring: P2[]) {
+  let sum = 0;
+  for (let i = 0; i < ring.length; i += 1) {
+    const p = ring[i];
+    const q = ring[(i + 1) % ring.length];
+    sum += p.x * q.y - q.x * p.y;
+  }
+  return sum / 2;
+}
+
+/** The middle of what a ring encloses. */
+function centroid(ring: P2[]): P2 {
+  let x = 0;
+  let y = 0;
+  let sum = 0;
+  for (let i = 0; i < ring.length; i += 1) {
+    const p = ring[i];
+    const q = ring[(i + 1) % ring.length];
+    const w = p.x * q.y - q.x * p.y;
+    x += (p.x + q.x) * w;
+    y += (p.y + q.y) * w;
+    sum += w;
+  }
+  return Math.abs(sum) > 1e-9 ? { x: x / (3 * sum), y: y / (3 * sum) } : { ...ring[0] };
+}
+
+function segmentDistance(p: P2, a: P2, b: P2) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0;
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}
+
+/** How far a point inside a ring is from the nearest of its edges: for a regular shape, the circle that fits in it. */
+function clearance(p: P2, ring: P2[]) {
+  let least = Infinity;
+  for (let i = 0; i < ring.length; i += 1) least = Math.min(least, segmentDistance(p, ring[i], ring[(i + 1) % ring.length]));
+  return least;
+}
+
+/** The ring with every point dropped that is nearer than `slack` to the line through its neighbours. */
+function simplify(ring: P2[], slack: number): P2[] {
+  const n = ring.length;
+  if (n <= 4) return ring;
+  let far = 0;
+  let best = -1;
+  for (let i = 1; i < n; i += 1) {
+    const d = Math.hypot(ring[i].x - ring[0].x, ring[i].y - ring[0].y);
+    if (d > best) {
+      best = d;
+      far = i;
+    }
+  }
+  const keep = new Uint8Array(n);
+  keep[0] = 1;
+  keep[far] = 1;
+  const walk = (from: number, to: number) => {
+    if (to - from < 2) return;
+    const a = ring[from % n];
+    const b = ring[to % n];
+    let worst = -1;
+    let at = -1;
+    for (let i = from + 1; i < to; i += 1) {
+      const d = segmentDistance(ring[i % n], a, b);
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
+    }
+    if (worst > slack) {
+      keep[at % n] = 1;
+      walk(from, at);
+      walk(at, to);
+    }
+  };
+  walk(0, far);
+  walk(far, n);
+  const out = ring.filter((_, i) => keep[i]);
+  return out.length >= 3 ? out : ring;
+}
+
+function tidy(ring: P2[]): P2[] {
+  const out: P2[] = [];
+  for (const p of ring) {
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 1e-5) out.push(p);
+  }
+  while (out.length > 1 && Math.hypot(out[0].x - out[out.length - 1].x, out[0].y - out[out.length - 1].y) <= 1e-5) out.pop();
+  return out;
+}
+
+function inside(p: P2, ring: P2[]) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const a = ring[i];
+    const b = ring[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+
+export const insideOutlines = (p: P2, outlines: Outline[]) =>
+  outlines.some((o) => inside(p, o.outer) && !o.holes.some((hole) => inside(p, hole)));
+
+/** A layer's own corners, each drawn in a touch toward the middle of its outline so that a shared edge is not a tie. */
+export function probes(outlines: Outline[]): P2[] {
+  const out: P2[] = [];
+  for (const o of outlines) {
+    let cx = 0;
+    let cy = 0;
+    for (const p of o.outer) {
+      cx += p.x;
+      cy += p.y;
+    }
+    cx /= o.outer.length;
+    cy /= o.outer.length;
+    for (const p of o.outer) out.push({ x: p.x + (cx - p.x) * 0.03, y: p.y + (cy - p.y) * 0.03 });
+  }
+  return out;
+}
+
+const share = (points: P2[], outlines: Outline[]) =>
+  points.length ? points.filter((p) => insideOutlines(p, outlines)).length / points.length : 0;
+
+/** Every outline of every layer, as drawn: y down, in the sketch's own units. */
+function read(sketch: Sketch): Outline[][] {
+  const loader = new SVGLoader();
+  return sketch.layers.map((layer) => {
+    const rule = layer.rule ? ` fill-rule="${layer.rule}"` : "";
+    const data = loader.parse(
+      `<svg xmlns="http://www.w3.org/2000/svg"><path d="${layer.d}" fill="${layer.fill}"${rule}/></svg>`,
+    );
+    const outlines: Outline[] = [];
+    for (const path of data.paths) {
+      for (const shape of SVGLoader.createShapes(path)) {
+        const points = shape.extractPoints(CURVE);
+        outlines.push({
+          outer: points.shape.map((p) => ({ x: p.x, y: p.y })),
+          holes: points.holes.map((hole) => hole.map((p) => ({ x: p.x, y: p.y }))),
+        });
+      }
+    }
+    return outlines;
+  });
+}
+
+/** The outline as a few convex pieces: cut into triangles, then joined back up wherever the join stays convex. */
+function convexPieces(ring: P2[]): P2[][] {
+  if (ring.length < 3) return [];
+  const triangles = THREE.ShapeUtils.triangulateShape(
+    ring.map((p) => new THREE.Vector2(p.x, p.y)),
+    [],
+  );
+  let polys: number[][] = [];
+  for (const [a, b, c] of triangles) {
+    const turn = cross(ring[a], ring[b], ring[c]);
+    if (Math.abs(turn) < 1e-7) continue;
+    polys.push(turn > 0 ? [a, b, c] : [a, c, b]);
+  }
+  const convex = (poly: number[]) => {
+    for (let i = 0; i < poly.length; i += 1) {
+      const a = ring[poly[i]];
+      const b = ring[poly[(i + 1) % poly.length]];
+      const c = ring[poly[(i + 2) % poly.length]];
+      if (cross(a, b, c) < -1e-7) return false;
+    }
+    return true;
+  };
+  const join = (A: number[], B: number[]): number[] | null => {
+    for (let i = 0; i < A.length; i += 1) {
+      const a = A[i];
+      const b = A[(i + 1) % A.length];
+      for (let j = 0; j < B.length; j += 1) {
+        if (B[j] !== b || B[(j + 1) % B.length] !== a) continue;
+        const out: number[] = [];
+        for (let k = 0; k < A.length; k += 1) out.push(A[(i + 1 + k) % A.length]);
+        for (let k = 2; k < B.length; k += 1) out.push(B[(j + k) % B.length]);
+        return out;
+      }
+    }
+    return null;
+  };
+  let joined = true;
+  while (joined) {
+    joined = false;
+    search: for (let i = 0; i < polys.length; i += 1) {
+      for (let j = i + 1; j < polys.length; j += 1) {
+        const both = join(polys[i], polys[j]);
+        if (both && convex(both)) {
+          polys[i] = both;
+          polys = polys.filter((_, at) => at !== j);
+          joined = true;
+          break search;
+        }
+      }
+    }
+  }
+  return polys.map((poly) => poly.map((i) => ring[i]));
+}
+
+/** A ring with what is needed to shade it and to draw it in. Material is on the left of the way round, so out of it is to the right. */
+function ringOf(points: P2[]): Ring {
+  const n = points.length;
+  const edge = points.map((p, i) => {
+    const q = points[(i + 1) % n];
+    const dx = q.x - p.x;
+    const dy = q.y - p.y;
+    const length = Math.hypot(dx, dy) || 1;
+    return { x: dy / length, y: -dx / length };
+  });
+  const arriving: P2[] = [];
+  const leaving: P2[] = [];
+  const miter: P2[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = edge[(i - 1 + n) % n];
+    const b = edge[i];
+    let mx = a.x + b.x;
+    let my = a.y + b.y;
+    const length = Math.hypot(mx, my);
+    if (length < 1e-6) {
+      mx = b.x;
+      my = b.y;
+    } else {
+      mx /= length;
+      my /= length;
+    }
+    const smooth = a.x * b.x + a.y * b.y > CREASE;
+    arriving.push(smooth ? { x: mx, y: my } : a);
+    leaving.push(smooth ? { x: mx, y: my } : b);
+    const reach = 1 / Math.max(0.35, mx * b.x + my * b.y);
+    miter.push({ x: mx * reach, y: my * reach });
+  }
+  return { points, arriving, leaving, miter };
+}
+
+/** An outline's end face as triangles, anticlockwise, counting through the outside and then each hole. */
+function capsOf(rings: P2[][]): number[] {
+  const all = rings.flat();
+  const triangles = THREE.ShapeUtils.triangulateShape(
+    rings[0].map((p) => new THREE.Vector2(p.x, p.y)),
+    rings.slice(1).map((ring) => ring.map((p) => new THREE.Vector2(p.x, p.y))),
+  );
+  const out: number[] = [];
+  for (const [a, b, c] of triangles) {
+    if (cross(all[a], all[b], all[c]) > 0) out.push(a, b, c);
+    else out.push(a, c, b);
+  }
+  return out;
+}
+
+function buildTemplate(outlines: Outline[]): LayerTemplate {
+  const xy: number[] = [];
+  const end: number[] = [];
+  const inset: number[] = [];
+  const kind: number[] = [];
+  const n2: number[] = [];
+  const lift: number[] = [];
+  const pillow: number[] = [];
+  const index: number[] = [];
+
+  const add = (p: P2, e: number, ins: number, k: number, n: P2 | null, l: number) => {
+    const i = end.length;
+    xy.push(p.x, p.y);
+    end.push(e);
+    inset.push(ins);
+    kind.push(k);
+    n2.push(n ? n.x : 0, n ? n.y : 0);
+    lift.push(l);
+    /* An end face leans out toward its edges, and a wall toward its two ends. */
+    if (k === 0) pillow.push(p.x * 2, p.y * 2, 0);
+    else if (k === 2) pillow.push(0, 0, e * WALL_LEAN);
+    else pillow.push(0, 0, 0);
+    return i;
+  };
+
+  for (const outline of outlines) {
+    const drawnIn: P2[][] = [];
+    for (const points of [outline.outer, ...outline.holes]) {
+      const ring = ringOf(points);
+      const n = points.length;
+      const within = points.map((p, i) => ({ x: p.x - ring.miter[i].x * BEVEL, y: p.y - ring.miter[i].y * BEVEL }));
+      drawnIn.push(within);
+      for (let i = 0; i < n; i += 1) {
+        const j = (i + 1) % n;
+        const p0 = points[i];
+        const p1 = points[j];
+        const n0 = ring.leaving[i];
+        const n1 = ring.arriving[j];
+        const a = add(p0, -1, 1, 2, n0, 0);
+        const b = add(p1, -1, 1, 2, n1, 0);
+        const c = add(p1, 1, 1, 2, n1, 0);
+        const d = add(p0, 1, 1, 2, n0, 0);
+        index.push(a, b, c, a, c, d);
+        const e = add(p0, 1, 1, 1, n0, LIFT_WALL);
+        const f = add(p1, 1, 1, 1, n1, LIFT_WALL);
+        const g = add(within[j], 1, 0, 1, n1, LIFT_FACE);
+        const h = add(within[i], 1, 0, 1, n0, LIFT_FACE);
+        index.push(e, f, g, e, g, h);
+        const e2 = add(p0, -1, 1, 1, n0, LIFT_WALL);
+        const f2 = add(p1, -1, 1, 1, n1, LIFT_WALL);
+        const g2 = add(within[j], -1, 0, 1, n1, LIFT_FACE);
+        const h2 = add(within[i], -1, 0, 1, n0, LIFT_FACE);
+        index.push(e2, g2, f2, e2, h2, g2);
+      }
+    }
+    const all = drawnIn.flat();
+    const caps = capsOf(drawnIn);
+    const near = all.map((p) => add(p, 1, 0, 0, null, 0));
+    const far = all.map((p) => add(p, -1, 0, 0, null, 0));
+    for (let t = 0; t < caps.length; t += 3) {
+      index.push(near[caps[t]], near[caps[t + 1]], near[caps[t + 2]], far[caps[t]], far[caps[t + 2]], far[caps[t + 1]]);
+    }
+  }
+
+  return {
+    count: end.length,
+    xy: new Float32Array(xy),
+    end: new Int8Array(end),
+    inset: new Uint8Array(inset),
+    kind: new Uint8Array(kind),
+    n2: new Float32Array(n2),
+    lift: new Float32Array(lift),
+    pillow: new Float32Array(pillow),
+    index: new Uint32Array(index),
+  };
+}
+
+/** A layer pulled straight out: from nought to `depth`, which is a share of the square's side and either sign. */
+function fillPrism(t: LayerTemplate, depth: number, tier: number, out: Buffers) {
+  out.room(t.count, t.index.length);
+  const low = Math.min(0, depth);
+  const high = Math.max(0, depth);
+  const deep = high - low;
+  /* A thin block has a thin bevel, and none at all when it is flat. */
+  const full = Math.min(1, deep / (3 * BEVEL));
+  const proud = tier * (TIER_GAP + TIER_STEP * Math.min(1, deep / 0.1));
+  const bevel = BEVEL * full;
+  const { position, normal } = out;
+  for (let i = 0; i < t.count; i += 1) {
+    const near = t.end[i] > 0;
+    const way = near ? 1 : -1;
+    position[i * 3] = t.xy[i * 2];
+    position[i * 3 + 1] = t.xy[i * 2 + 1];
+    position[i * 3 + 2] = near ? high + proud - t.inset[i] * bevel : low - proud + t.inset[i] * bevel;
+    const k = t.kind[i];
+    if (k === 0) {
+      normal[i * 3] = 0;
+      normal[i * 3 + 1] = 0;
+      normal[i * 3 + 2] = way;
+    } else if (k === 2) {
+      normal[i * 3] = t.n2[i * 2];
+      normal[i * 3 + 1] = t.n2[i * 2 + 1];
+      normal[i * 3 + 2] = 0;
+    } else {
+      const flat = Math.cos(t.lift[i]) * full;
+      const up = Math.sin(t.lift[i]) + (1 - full);
+      const length = Math.hypot(flat, up) || 1;
+      normal[i * 3] = (t.n2[i * 2] * flat) / length;
+      normal[i * 3 + 1] = (t.n2[i * 2 + 1] * flat) / length;
+      normal[i * 3 + 2] = (way * up) / length;
+    }
+  }
+  out.pillow.set(t.pillow);
+  out.index.set(t.index);
+  out.verts = t.count;
+  out.count = t.index.length;
+}
+
+const PLAIN: Form = { kind: "prism" };
+
+/**
+ * The cuts through a form that is `depth` deep, from the plane of the sketch
+ * outwards. `gap` is the space kept between one of it and the next, as a share
+ * of how deep one is. `fine` is for drawing; without it there are only as many
+ * cuts as are needed to say roughly what room the form takes.
+ */
+export function stations(form: Form, depth: number, fine: boolean, gap = 0): Station[] {
+  const flat = (z: number): Station => ({ z, s: 1, turn: 0, inset: 0, ds: 0, dz: 1, di: 0 });
+  if (form.kind === "prism" || depth <= 0) return [flat(0), flat(Math.max(0, depth))];
+  const unit = form.period;
+  const space = unit * Math.max(0, gap);
+  const pitch = unit + space;
+
+  if (form.kind === "reveal") {
+    const { stops, turnEach } = form;
+    const out: Station[] = [];
+    const count = Math.min(48, Math.ceil(depth / pitch - 1e-9));
+    for (let k = 0; k < count; k += 1) {
+      const from = k * pitch;
+      /* How far through this one the pull has got. */
+      const part = Math.min(1, (depth - from) / unit);
+      let first = true;
+      let reached = -1;
+      for (const stop of stops) {
+        if (stop.at > part + 1e-9) break;
+        out.push({ ...flat(from + stop.at * unit), s: stop.s, turn: k * turnEach + stop.turn, apart: first });
+        first = false;
+        reached = stop.at;
+      }
+      if (part - reached > 1e-7) {
+        /* Cut off partway between two stops. */
+        let a = stops[0];
+        let b = stops[stops.length - 1];
+        for (let i = 0; i < stops.length - 1; i += 1) {
+          if (part >= stops[i].at - 1e-9 && part <= stops[i + 1].at + 1e-9) {
+            a = stops[i];
+            b = stops[i + 1];
+            break;
+          }
+        }
+        const t = b.at > a.at ? Math.max(0, Math.min(1, (part - a.at) / (b.at - a.at))) : 0;
+        out.push({ ...flat(from + part * unit), s: a.s + (b.s - a.s) * t, turn: k * turnEach + a.turn + (b.turn - a.turn) * t, apart: first });
+      }
+    }
+    return out;
+  }
+
+  if (form.kind === "hoop") {
+    const { inset, stops } = form;
+    /* How big the other layer is, this far through its form. */
+    const sizeAt = (part: number) => {
+      for (let i = 0; i < stops.length - 1; i += 1) {
+        const a = stops[i];
+        const b = stops[i + 1];
+        if (part <= b.at + 1e-9) return b.at > a.at ? a.s + (b.s - a.s) * Math.max(0, Math.min(1, (part - a.at) / (b.at - a.at))) : b.s;
+      }
+      return stops[stops.length - 1].s;
+    };
+    const most = unit / 2 + inset * sizeAt(0.5);
+    const cuts = fine ? 10 : 3;
+    const out: Station[] = [];
+    const hoops = Math.min(48, Math.ceil(depth / pitch - 1e-9));
+    for (let k = 0; k < hoops; k += 1) {
+      const top = Math.min(depth - k * pitch, most);
+      const s = sizeAt(Math.min(top, unit / 2) / unit);
+      /* As thick as the ring is wide, once there is room for that. */
+      const thick = Math.min(2 * inset * s, top);
+      const middle = k * pitch + top - thick / 2;
+      for (let j = 0; j <= cuts; j += 1) {
+        const angle = (Math.PI * j) / cuts;
+        const sin = Math.sin(angle);
+        const cos = Math.cos(angle);
+        out.push({ z: middle - (thick / 2) * cos, s, turn: 0, inset: inset * (1 - sin), ds: 0, dz: (thick / 2) * sin, di: -inset * cos, apart: j === 0 });
+      }
+    }
+    return out;
+  }
+
+  /* Beads: as many whole ones as best fit, with their spaces, all stretched or squashed alike to make the depth come out even. */
+  const beads = Math.max(1, Math.min(40, Math.round((depth + space) / pitch)));
+  const fit = depth / (beads * unit + (beads - 1) * space);
+  const each = unit * fit;
+  const cuts = fine ? Math.max(6, Math.min(14, Math.floor(112 / beads))) : beads > 6 ? 2 : 4;
+  const out: Station[] = [];
+  for (let k = 0; k < beads; k += 1) {
+    for (let j = 0; j <= cuts; j += 1) {
+      const angle = (Math.PI * j) / cuts;
+      const sin = Math.sin(angle);
+      const cos = Math.cos(angle);
+      const z = k * pitch * fit + ((1 - cos) / 2) * each;
+      if (form.kind === "bead") {
+        out.push({ z, s: j === 0 || j === cuts ? 0 : sin, turn: 0, inset: 0, ds: cos, dz: (each / 2) * sin, di: 0, apart: j === 0 });
+      } else {
+        out.push({ z, s: 1, turn: 0, inset: form.inset * (1 - sin), ds: 0, dz: (each / 2) * sin, di: -form.inset * cos, apart: j === 0 });
+      }
+    }
+  }
+  return out;
+}
+
+/** A layer with a form of its own, as deep as `depth`. */
+function fillLoft(layer: SymbolLayer, depth: number, tier: number, out: Buffers, space: number) {
+  const { form } = layer;
+  const way = depth >= 0 ? 1 : -1;
+  const deep = Math.abs(depth);
+  const cuts = stations(form, deep, true, space);
+  /* Only ever so slightly longer than it should be, at both ends, so that it shares no plane with what it lies on. */
+  const gap = tier * TIER_GAP;
+  const zOf = (z: number) => way * ((z * (deep + 2 * gap)) / deep - gap);
+  const faceted = form.kind === "reveal";
+  const tube = form.kind === "tube" || form.kind === "hoop";
+  /* A faceted layer that lies on another is a touch bigger all the way out, so where their sides would share a plane it is the one that shows. */
+  const swell = faceted ? 1 + tier * 0.006 : 1;
+
+  const flat = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => {
+    if (way < 0) {
+      [bx, cx] = [cx, bx];
+      [by, cy] = [cy, by];
+      [bz, cz] = [cz, bz];
+    }
+    const ux = bx - ax;
+    const uy = by - ay;
+    const uz = bz - az;
+    const vx = cx - ax;
+    const vy = cy - ay;
+    const vz = cz - az;
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz);
+    if (length < 1e-12) return;
+    out.room(3, 3);
+    const a = out.corner(ax, ay, az, nx / length, ny / length, nz / length);
+    const b = out.corner(bx, by, bz, nx / length, ny / length, nz / length);
+    const c = out.corner(cx, cy, cz, nx / length, ny / length, nz / length);
+    out.triangle(a, b, c);
+  };
+
+  for (const outline of layer.loft) {
+    const c = outline.centre;
+    /* Where every corner of every ring is at every cut. */
+    const at = outline.rings.map((ring) =>
+      cuts.map((cut) => {
+        const xy = new Float32Array(ring.points.length * 2);
+        const cos = Math.cos(cut.turn);
+        const sin = Math.sin(cut.turn);
+        for (let i = 0; i < ring.points.length; i += 1) {
+          const x = ring.points[i].x - ring.miter[i].x * cut.inset - c.x;
+          const y = ring.points[i].y - ring.miter[i].y * cut.inset - c.y;
+          xy[i * 2] = c.x + cut.s * swell * (x * cos - y * sin);
+          xy[i * 2 + 1] = c.y + cut.s * swell * (x * sin + y * cos);
+        }
+        return xy;
+      }),
+    );
+
+    outline.rings.forEach((ring, r) => {
+      const n = ring.points.length;
+      for (let k = 0; k < cuts.length - 1; k += 1) {
+        const A = cuts[k];
+        const B = cuts[k + 1];
+        if (B.apart || B.z - A.z < 1e-7 || (A.s < 1e-6 && B.s < 1e-6)) continue;
+        const lo = at[r][k];
+        const hi = at[r][k + 1];
+        const z0 = zOf(A.z);
+        const z1 = zOf(B.z);
+        for (let i = 0; i < n; i += 1) {
+          const j = (i + 1) % n;
+          if (faceted) {
+            /* Two flat triangles, cut so that a half-step turn between one ring and the next makes the band of an antiprism. */
+            flat(lo[i * 2], lo[i * 2 + 1], z0, lo[j * 2], lo[j * 2 + 1], z0, hi[i * 2], hi[i * 2 + 1], z1);
+            flat(hi[i * 2], hi[i * 2 + 1], z1, lo[j * 2], lo[j * 2 + 1], z0, hi[j * 2], hi[j * 2 + 1], z1);
+            continue;
+          }
+          /* Round: each corner is shaded by the way the surface is heading where it is. */
+          out.room(4, 6);
+          const corner = (cut: Station, xy: Float32Array, at2: number, n0: P2, z: number) => {
+            const p = ring.points[at2];
+            const lean = tube ? cut.di : -cut.ds * (n0.x * (p.x - c.x) + n0.y * (p.y - c.y));
+            let nx = n0.x * cut.dz;
+            let ny = n0.y * cut.dz;
+            let nz = lean;
+            const length = Math.hypot(nx, ny, nz);
+            if (length < 1e-9) {
+              nx = 0;
+              ny = 0;
+              nz = cut.z < deep / 2 ? -1 : 1;
+            } else {
+              nx /= length;
+              ny /= length;
+              nz /= length;
+            }
+            return out.corner(xy[at2 * 2], xy[at2 * 2 + 1], z, nx, ny, way * nz);
+          };
+          const a = corner(A, lo, i, ring.leaving[i], z0);
+          const b = corner(A, lo, j, ring.arriving[j], z0);
+          const d = corner(B, hi, i, ring.leaving[i], z1);
+          const e = corner(B, hi, j, ring.arriving[j], z1);
+          if (way > 0) {
+            out.triangle(a, b, e);
+            out.triangle(a, e, d);
+          } else {
+            out.triangle(a, e, b);
+            out.triangle(a, d, e);
+          }
+        }
+      }
+    });
+
+    if (!faceted) continue;
+    /* The two ends of each one, wherever it has been cut off. */
+    for (let k = 0; k < cuts.length; k += 1) {
+      if (cuts[k].s < 1e-6) continue;
+      const starts = k === 0 || cuts[k].apart === true;
+      const ends = k === cuts.length - 1 || cuts[k + 1].apart === true;
+      for (const facing of [starts ? -1 : 0, ends ? 1 : 0]) {
+        if (!facing) continue;
+        const z = zOf(cuts[k].z);
+        const base = out.verts;
+        let total = 0;
+        for (const ring of outline.rings) total += ring.points.length;
+        out.room(total, outline.caps.length);
+        outline.rings.forEach((ring, r) => {
+          const xy = at[r][k];
+          for (let i = 0; i < ring.points.length; i += 1) out.corner(xy[i * 2], xy[i * 2 + 1], z, 0, 0, facing * way);
+        });
+        for (let t = 0; t < outline.caps.length; t += 3) {
+          const a = base + outline.caps[t];
+          const b = base + outline.caps[t + 1];
+          const e = base + outline.caps[t + 2];
+          if (facing * way > 0) out.triangle(a, b, e);
+          else out.triangle(a, e, b);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Fill in one layer at a depth, the depth being a share of the square's side
+ * and either sign. `lift` is how many layers of other parts it lies on, over
+ * and above those of its own sketch, and `gap` the space between one of its
+ * form and the next.
+ */
+export function fill(layer: SymbolLayer, depth: number, lift: number, out: Buffers, gap = 0) {
+  out.reset();
+  if (layer.form.kind === "prism" || Math.abs(depth) < 1e-6) fillPrism(layer.template, depth, layer.tier + lift, out);
+  else fillLoft(layer, depth, layer.tier + lift, out, gap);
+}
+
+/** The cuts that say roughly what room a layer takes at a depth: for things to knock against. */
+export function slabs(layer: SymbolLayer, depth: number, gap = 0): Station[] {
+  return stations(layer.form.kind === "tube" ? PLAIN : layer.form, Math.abs(depth), false, gap);
+}
+
+/**
+ * Which sketches have a form of their own, what it is called when it is
+ * finished, and what each of their layers becomes.
+ */
+type Shape = "prism" | "dodecahedron" | "tetrahedron" | "cube" | "sphere" | "bead" | "tube";
+const SHAPERS: Record<string, { name: string; of: (outlines: Outline[]) => Shape }> = {
+  /* A pentagon in a ring: a dodecahedron in a hoop. */
+  ring: { name: "Dodecahedron", of: (outlines) => (outlines.some((o) => o.holes.length) ? "tube" : "dodecahedron") },
+  cluster: { name: "Spheres", of: () => "sphere" },
+  steps: { name: "Cubes", of: () => "cube" },
+  fold: { name: "Tetrahedron", of: () => "tetrahedron" },
+  star: { name: "Bead", of: () => "bead" },
+  twins: { name: "Bead", of: () => "bead" },
+};
+
+const WHITE = /^#f{3}(f{3})?$/i;
+const INK = "#0b0b0b";
+
+function build(sketch: Sketch): SymbolDef {
+  const drawn = read(sketch);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const outlines of drawn) {
+    for (const o of outlines) {
+      for (const p of o.outer) {
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y);
+        maxY = Math.max(maxY, p.y);
+      }
+    }
+  }
+  const scale = 1 / Math.max(maxX - minX, maxY - minY, 1e-6);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  /* Into the unit square, top up, the outside of each outline going round anticlockwise and its holes clockwise. */
+  const place = (ring: P2[], anticlockwise: boolean) => {
+    const out = simplify(tidy(ring.map((p) => ({ x: (p.x - cx) * scale, y: -(p.y - cy) * scale }))), FINE);
+    if (area(out) > 0 !== anticlockwise) out.reverse();
+    return out;
+  };
+  const shaper = SHAPERS[sketch.id];
+  const colours: string[] = [];
+  const layers: SymbolLayer[] = [];
+  const shapes: Shape[] = [];
+  /* A sketch drawn all in white was drawn on something dark. The page is white, so here it is ink. */
+  const blank = sketch.layers.every((layer) => WHITE.test(layer.fill));
+  drawn.forEach((outlines, at) => {
+    const placed: Outline[] = outlines
+      .map((o) => ({
+        outer: place(o.outer, true),
+        holes: o.holes.map((hole) => place(hole, false)).filter((hole) => hole.length >= 3),
+      }))
+      .filter((o) => o.outer.length >= 3 && Math.abs(area(o.outer)) > 1e-5);
+    if (!placed.length) return;
+    const colour = blank ? INK : sketch.layers[at].fill.toLowerCase();
+    if (!colours.includes(colour)) colours.push(colour);
+    /* It lies on every earlier layer it overlaps, and one higher than the highest of them. */
+    const mine = probes(placed);
+    let tier = 0;
+    for (const under of layers) {
+      if (share(mine, under.outlines) > 0.08 || share(probes(under.outlines), placed) > 0.08) {
+        tier = Math.max(tier, under.tier + 1);
+      }
+    }
+    const covered = layers.length > 0 && mine.filter((p) => layers.some((l) => insideOutlines(p, l.outlines))).length / mine.length;
+    const pieces: Piece[] = [];
+    if (!covered || covered < 0.9) {
+      for (const o of placed) {
+        const centre = centroid(o.outer);
+        for (const points of convexPieces(simplify(o.outer, COARSE))) pieces.push({ points, centre });
+      }
+    }
+    shapes.push(shaper ? shaper.of(placed) : "prism");
+    layers.push({
+      color: colour,
+      slot: colours.indexOf(colour),
+      tier,
+      outlines: placed,
+      template: buildTemplate(placed),
+      form: PLAIN,
+      loft: [],
+      pieces,
+    });
+  });
+
+  /* What each layer becomes, measured off its own outline. Layers that come out much the same size keep time with the first of them. */
+  const finishes: SymbolDef["finishes"] = [];
+  const first = layers.length ? centroid(layers[0].outlines[0].outer) : { x: 0, y: 0 };
+  let beat: number | null = null;
+  let pattern: Stop[] | null = null;
+  const timed = (own: number) => {
+    const kept = finishes.find((each) => Math.abs(each.step - own) < own * 0.03);
+    if (kept) return kept.step;
+    finishes.push({ step: own });
+    return own;
+  };
+  layers.forEach((layer, at) => {
+    const shape = shapes[at];
+    if (shape === "prism" || shape === "tube") return;
+    const outer = layer.outlines[0].outer;
+    const middle = centroid(outer);
+    const size = Math.abs(area(outer));
+    let about: P2 | null = null;
+    if (shape === "cube") {
+      /* A square is a cube when it is as deep as it is wide. */
+      layer.form = {
+        kind: "reveal",
+        period: timed(Math.sqrt(size)),
+        turnEach: 0,
+        stops: [
+          { at: 0, s: 1, turn: 0 },
+          { at: 1, s: 1, turn: 0 },
+        ],
+      };
+    } else if (shape === "dodecahedron") {
+      /* The pentagon is a face. Its neighbours lean out to a belt of ten corners, in two fives a tenth of a turn apart, and back in to the face opposite. */
+      const edge = 2 * (clearance(middle, outer) / Math.cos(FIFTH)) * Math.sin(FIFTH);
+      const period = timed(2.2270329 * edge);
+      layer.form = {
+        kind: "reveal",
+        period,
+        turnEach: FIFTH,
+        stops: [
+          { at: 0, s: 1, turn: 0 },
+          { at: 2 - PHI, s: PHI, turn: 0 },
+          { at: PHI - 1, s: PHI, turn: FIFTH },
+          { at: 1, s: 1, turn: FIFTH },
+        ],
+      };
+      beat = period;
+      pattern = layer.form.stops;
+    } else if (shape === "tetrahedron") {
+      /*
+       * The triangle is the base, and it comes to a point. Whatever else is drawn on the triangle comes to the same
+       * point at the same depth, so it ends up as the colour of a side.
+       */
+      const height: number = finishes.length ? finishes[0].step : timed(2 * clearance(middle, outer) * Math.SQRT2);
+      layer.form = {
+        kind: "reveal",
+        period: height,
+        turnEach: 0,
+        stops: [
+          { at: 0, s: 1, turn: 0 },
+          { at: 1, s: 0, turn: 0 },
+        ],
+      };
+      beat = height;
+      about = first;
+    } else {
+      /* A disc's bead is as deep as the disc is wide: a sphere. Other outlines make something a little flatter. */
+      layer.form = { kind: "bead", period: timed(2 * Math.sqrt(size / Math.PI) * (shape === "sphere" ? 1 : 0.66)) };
+    }
+    layer.loft = layer.outlines.map((o) => {
+      const rings = [o.outer, ...o.holes];
+      const centre = about ?? centroid(o.outer);
+      return { rings: rings.map(ringOf), centre, caps: capsOf(rings) };
+    });
+    if (about) layer.pieces.forEach((piece) => (piece.centre = about as P2));
+  });
+  layers.forEach((layer, at) => {
+    if (shapes[at] !== "tube") return;
+    /* A ring's wall is as thick as it is, so its torus is as deep as that. */
+    const o = layer.outlines.find((outline) => outline.holes.length) ?? layer.outlines[0];
+    const wall = o.holes.length
+      ? (Math.sqrt(Math.abs(area(o.outer)) / Math.PI) - Math.sqrt(Math.abs(area(o.holes[0])) / Math.PI)) / 2
+      : 0.05;
+    const period = beat ? beat / Math.max(1, Math.round(beat / (2 * wall))) : 2 * wall;
+    /* Round something with a pattern of its own it is a hoop, one to each turn of the pattern. */
+    layer.form = beat && pattern ? { kind: "hoop", period: beat, inset: wall, stops: pattern } : { kind: "tube", period, inset: wall };
+    layer.loft = layer.outlines.map((outline) => {
+      const rings = [outline.outer, ...outline.holes];
+      return { rings: rings.map(ringOf), centre: centroid(outline.outer), caps: capsOf(rings) };
+    });
+    if (!beat) finishes.push({ step: period });
+  });
+
+  return { id: sketch.id, name: sketch.name, source: sketch.source, layers, form: shaper ? shaper.name : null, finishes };
+}
+
+/**
+ * A sketch as it would be stamped, small and in one ink: a path for each layer
+ * in the order they were drawn, and whether it is ink or the page showing
+ * through. A layer lying on one of another colour is the other of the two.
+ * Path data in a square from -0.5 to 0.5, with y going down.
+ */
+export function stamp(sym: SymbolDef): { d: string; ink: boolean }[] {
+  const inked: boolean[] = [];
+  return sym.layers.map((layer, at) => {
+    const mine = probes(layer.outlines);
+    let under = -1;
+    for (let i = 0; i < at; i += 1) {
+      const below = sym.layers[i];
+      if (share(mine, below.outlines) > 0.08 || share(probes(below.outlines), layer.outlines) > 0.08) under = i;
+    }
+    const ink = under < 0 ? true : sym.layers[under].color === layer.color ? inked[under] : !inked[under];
+    inked.push(ink);
+    const d: string[] = [];
+    const ring = (points: P2[]) => {
+      const few = simplify(points, 0.008);
+      d.push(`${few.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(3)} ${(-p.y).toFixed(3)}`).join("")}Z`);
+    };
+    for (const o of layer.outlines) {
+      ring(o.outer);
+      o.holes.forEach(ring);
+    }
+    return { d: d.join(""), ink };
+  });
+}
+
+/** How much of the square a sketch covers, layer on layer, and the box it fits in. */
+export function measure(sym: SymbolDef) {
+  let cover = 0;
+  let left = Infinity;
+  let right = -Infinity;
+  let bottom = Infinity;
+  let top = -Infinity;
+  for (const layer of sym.layers) {
+    for (const o of layer.outlines) {
+      cover += Math.abs(area(o.outer));
+      for (const hole of o.holes) cover -= Math.abs(area(hole));
+      for (const p of o.outer) {
+        left = Math.min(left, p.x);
+        right = Math.max(right, p.x);
+        bottom = Math.min(bottom, p.y);
+        top = Math.max(top, p.y);
+      }
+    }
+  }
+  return { cover, left, right, bottom, top };
+}
+
+/** A square to take out of a sketch. All that are taken at once have their sides on the lines of one grid. */
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** How far to one side of an edge to look, to say what is on that side of it, and how near a line counts as on it. */
+const BESIDE = 1e-6;
+const ON_LINE = 1e-9;
+
+/** Whether a point is in what some rings enclose between them: in one and not in a hole of it. */
+const insideRings = (p: P2, rings: P2[][]) => rings.reduce((hit, ring) => (inside(p, ring) ? !hit : hit), false);
+
+/**
+ * What is left of some rings when squares are taken out of them. Every ring
+ * has what it encloses on its left. What is left has the edges it had, less
+ * those of what was in a square, and a square's own sides wherever there was
+ * something both sides of one. The pieces of edge are then joined up end to
+ * end, turning as far to the left as there is a way to at each corner, so that
+ * two pieces which only touch at a corner stay two. Nothing comes back if the
+ * squares took nothing.
+ */
+function without(rings: P2[][], boxes: Box[]): P2[][] | null {
+  const xs = [...new Set(boxes.flatMap((box) => [box.x0, box.x1]))];
+  const ys = [...new Set(boxes.flatMap((box) => [box.y0, box.y1]))];
+  const onto = (v: number, lines: number[]) => {
+    for (const line of lines) if (Math.abs(v - line) < ON_LINE) return line;
+    return v;
+  };
+  const inBoxes = (x: number, y: number) => boxes.some((box) => x > box.x0 && x < box.x1 && y > box.y0 && y < box.y1);
+  type Edge = { a: P2; b: P2; used: boolean };
+  const edges: Edge[] = [];
+  /* Every corner there is on one of the squares' lines, line by line. */
+  const onX = new Map<number, number[]>(xs.map((x) => [x, []]));
+  const onY = new Map<number, number[]>(ys.map((y) => [y, []]));
+  let taken = false;
+
+  const snapped = rings.map((ring) => ring.map((p) => ({ x: onto(p.x, xs), y: onto(p.y, ys) })));
+  for (const ring of snapped) {
+    for (let i = 0; i < ring.length; i += 1) {
+      const p = ring[i];
+      const q = ring[(i + 1) % ring.length];
+      /* Cut wherever it crosses one of the lines, so that each piece of it is all in a square or all out of one. */
+      const cuts: { t: number; x: number; y: number }[] = [];
+      if (p.x !== q.x) {
+        for (const x of xs) {
+          const t = (x - p.x) / (q.x - p.x);
+          if (t > 0 && t < 1) cuts.push({ t, x, y: onto(p.y + (q.y - p.y) * t, ys) });
+        }
+      }
+      if (p.y !== q.y) {
+        for (const y of ys) {
+          const t = (y - p.y) / (q.y - p.y);
+          if (t > 0 && t < 1) cuts.push({ t, x: onto(p.x + (q.x - p.x) * t, xs), y });
+        }
+      }
+      cuts.sort((one, other) => one.t - other.t);
+      const points: P2[] = [p, ...cuts.map((cut) => ({ x: cut.x, y: cut.y })), q];
+      for (let k = 0; k < points.length - 1; k += 1) {
+        const a = points[k];
+        const b = points[k + 1];
+        onX.get(a.x)?.push(a.y);
+        onY.get(a.y)?.push(a.x);
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const length = Math.hypot(dx, dy);
+        if (length < 1e-12) continue;
+        /* What it is the edge of is on its left: if that is in a square, it goes. */
+        if (inBoxes((a.x + b.x) / 2 - (dy / length) * BESIDE, (a.y + b.y) / 2 + (dx / length) * BESIDE)) {
+          taken = true;
+          continue;
+        }
+        edges.push({ a, b, used: false });
+      }
+    }
+  }
+
+  for (const box of boxes) {
+    /* Round the square the way a hole goes, so that what is outside it is on the left: each side, and which way out of the square it faces. */
+    const sides: [P2, P2, number, number][] = [
+      [{ x: box.x1, y: box.y1 }, { x: box.x1, y: box.y0 }, 1, 0],
+      [{ x: box.x1, y: box.y0 }, { x: box.x0, y: box.y0 }, 0, -1],
+      [{ x: box.x0, y: box.y0 }, { x: box.x0, y: box.y1 }, -1, 0],
+      [{ x: box.x0, y: box.y1 }, { x: box.x1, y: box.y1 }, 0, 1],
+    ];
+    for (const [from, to, ox, oy] of sides) {
+      /* The square next to it is going too: nothing is left either side. */
+      if (inBoxes((from.x + to.x) / 2 + ox * BESIDE, (from.y + to.y) / 2 + oy * BESIDE)) continue;
+      const upright = ox !== 0;
+      const line = upright ? from.x : from.y;
+      const start = upright ? from.y : from.x;
+      const end = upright ? to.y : to.x;
+      const low = Math.min(start, end);
+      const high = Math.max(start, end);
+      const between = ((upright ? onX.get(line) : onY.get(line)) ?? []).filter((v) => v > low && v < high);
+      const stops = [...new Set([low, ...between, high])].sort((one, other) => one - other);
+      if (end < start) stops.reverse();
+      for (let k = 0; k < stops.length - 1; k += 1) {
+        const a = upright ? { x: line, y: stops[k] } : { x: stops[k], y: line };
+        const b = upright ? { x: line, y: stops[k + 1] } : { x: stops[k + 1], y: line };
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        /* A new edge only where there was something on both sides of it. */
+        if (!insideRings({ x: mx + ox * BESIDE, y: my + oy * BESIDE }, snapped)) continue;
+        if (!insideRings({ x: mx - ox * BESIDE, y: my - oy * BESIDE }, snapped)) continue;
+        edges.push({ a, b, used: false });
+        taken = true;
+      }
+    }
+  }
+  if (!taken) return null;
+
+  const key = (p: P2) => `${Math.round(p.x * 1e9)}|${Math.round(p.y * 1e9)}`;
+  const leaving = new Map<string, Edge[]>();
+  for (const edge of edges) {
+    const from = key(edge.a);
+    const list = leaving.get(from);
+    if (list) list.push(edge);
+    else leaving.set(from, [edge]);
+  }
+  const out: P2[][] = [];
+  for (const first of edges) {
+    if (first.used) continue;
+    const home = key(first.a);
+    const ring: P2[] = [];
+    let at: Edge | undefined = first;
+    let closed = false;
+    while (at && !at.used) {
+      at.used = true;
+      ring.push(at.a);
+      const here = key(at.b);
+      if (here === home) {
+        closed = true;
+        break;
+      }
+      const dx = at.b.x - at.a.x;
+      const dy = at.b.y - at.a.y;
+      let next: Edge | undefined;
+      let most = -Infinity;
+      for (const other of leaving.get(here) ?? []) {
+        if (other.used) continue;
+        const ex = other.b.x - other.a.x;
+        const ey = other.b.y - other.a.y;
+        let turn = Math.atan2(dx * ey - dy * ex, dx * ex + dy * ey);
+        /* Straight back the way it came is the last thing to try. */
+        if (turn > Math.PI - 1e-9) turn = -Math.PI;
+        if (turn > most) {
+          most = turn;
+          next = other;
+        }
+      }
+      at = next;
+    }
+    /* One that does not come back to where it began is not an outline, and is left out. */
+    if (closed && ring.length >= 3) out.push(ring);
+  }
+  return out;
+}
+
+/** A ring without the corners that are on the line between their neighbours. */
+function neat(ring: P2[]): P2[] {
+  let points = tidy(ring);
+  for (let pass = 0; pass < 4; pass += 1) {
+    const n = points.length;
+    if (n < 3) return [];
+    const kept = points.filter((p, i) => Math.abs(cross(points[(i - 1 + n) % n], p, points[(i + 1) % n])) > 1e-13);
+    if (kept.length === n) break;
+    points = tidy(kept);
+  }
+  return points.length >= 3 ? points : [];
+}
+
+/** A point just inside what a ring is the edge of: beside the middle of its longest edge. */
+function beside(ring: P2[]): P2 {
+  let best = 0;
+  let longest = -1;
+  for (let i = 0; i < ring.length; i += 1) {
+    const q = ring[(i + 1) % ring.length];
+    const length = Math.hypot(q.x - ring[i].x, q.y - ring[i].y);
+    if (length > longest) {
+      longest = length;
+      best = i;
+    }
+  }
+  const a = ring[best];
+  const b = ring[(best + 1) % ring.length];
+  const length = longest > 0 ? longest : 1;
+  return { x: (a.x + b.x) / 2 - ((b.y - a.y) / length) * BESIDE, y: (a.y + b.y) / 2 + ((b.x - a.x) / length) * BESIDE };
+}
+
+/**
+ * An outline as convex pieces the quick way: cut across into bands so `tall`,
+ * each band as many four-sided pieces as the outline crosses it. It follows a
+ * slanting edge and steps along a ragged one, which is all that is asked of
+ * something for things to knock against.
+ */
+function rowsOf(o: Outline, tall: number): P2[][] {
+  const rings = [o.outer, ...o.holes];
+  let bottom = Infinity;
+  let top = -Infinity;
+  for (const p of o.outer) {
+    bottom = Math.min(bottom, p.y);
+    top = Math.max(top, p.y);
+  }
+  if (!(top - bottom > 1e-6)) return [];
+  const count = Math.max(1, Math.min(40, Math.ceil((top - bottom) / Math.max(tall, 1e-4) - 1e-6)));
+  const high = (top - bottom) / count;
+  /* Where the outline crosses a height, from left to right: in at one, out at the next. */
+  const crossings = (y: number) => {
+    const found: number[] = [];
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i += 1) {
+        const a = ring[i];
+        const b = ring[(i + 1) % ring.length];
+        if (a.y > y !== b.y > y) found.push(a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y));
+      }
+    }
+    return found.sort((one, other) => one - other);
+  };
+  const out: P2[][] = [];
+  for (let k = 0; k < count; k += 1) {
+    const y0 = bottom + k * high;
+    const y1 = y0 + high;
+    const under = crossings(y0 + high * 0.04);
+    const over = crossings(y1 - high * 0.04);
+    if (under.length === over.length && under.length > 0 && under.length % 2 === 0) {
+      for (let i = 0; i < under.length; i += 2) {
+        if (under[i + 1] - under[i] < 1e-5 && over[i + 1] - over[i] < 1e-5) continue;
+        out.push([
+          { x: under[i], y: y0 },
+          { x: under[i + 1], y: y0 },
+          { x: over[i + 1], y: y1 },
+          { x: over[i], y: y1 },
+        ]);
+      }
+      continue;
+    }
+    /* It comes to an end in this band, or a bite begins: square pieces, as wide as it is halfway up. */
+    const middle = crossings((y0 + y1) / 2);
+    for (let i = 0; i + 1 < middle.length; i += 2) {
+      if (middle[i + 1] - middle[i] < 1e-5) continue;
+      out.push([
+        { x: middle[i], y: y0 },
+        { x: middle[i + 1], y: y0 },
+        { x: middle[i + 1], y: y1 },
+        { x: middle[i], y: y1 },
+      ]);
+    }
+  }
+  return out;
+}
+
+/**
+ * A sketch with squares taken out of it. The squares are on a grid that is
+ * not the sketch's own: `place` says where a point of the sketch is on it, as
+ * the two directions of the sketch's square and then where its middle is, and
+ * is nothing if the two are the same. What is left keeps what the sketch had:
+ * its colours, how its layers lie, and for a layer with a form the middle that
+ * form grew about. A piece of it smaller than `least`, in squares of the grid,
+ * goes with what was taken. `tall` is how big a square is in the sketch.
+ * `took` says whether the squares had anything in them, and the sketch is
+ * nothing if they had all of it.
+ */
+export function chipped(
+  sym: SymbolDef,
+  place: number[] | null,
+  boxes: Box[],
+  least: number,
+  tall: number,
+): { sym: SymbolDef | null; took: boolean } {
+  const det = place ? place[0] * place[3] - place[1] * place[2] : 1;
+  const to = (p: P2): P2 =>
+    place ? { x: place[0] * p.x + place[2] * p.y + place[4], y: place[1] * p.x + place[3] * p.y + place[5] } : p;
+  const back = (p: P2): P2 => {
+    if (!place) return p;
+    const x = p.x - place[4];
+    const y = p.y - place[5];
+    return { x: (x * place[3] - y * place[2]) / det, y: (y * place[0] - x * place[1]) / det };
+  };
+  /* Seen from behind, a ring goes round the other way. */
+  const flipped = det < 0;
+  const onGrid = (ring: P2[]) => (flipped ? ring.map(to).reverse() : ring.map(to));
+  const offGrid = (ring: P2[]) => (flipped ? ring.map(back).reverse() : ring.map(back));
+  let left = Infinity;
+  let right = -Infinity;
+  let bottom = Infinity;
+  let top = -Infinity;
+  for (const box of boxes) {
+    left = Math.min(left, box.x0);
+    right = Math.max(right, box.x1);
+    bottom = Math.min(bottom, box.y0);
+    top = Math.max(top, box.y1);
+  }
+
+  let took = false;
+  const layers: SymbolLayer[] = [];
+  for (const layer of sym.layers) {
+    const rings: P2[][] = [];
+    for (const o of layer.outlines) for (const ring of [o.outer, ...o.holes]) rings.push(onGrid(ring));
+    const near = rings.some((ring) => {
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (const p of ring) {
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+      return x0 < right && x1 > left && y0 < top && y1 > bottom;
+    });
+    const rest = near ? without(rings, boxes) : null;
+    if (!rest) {
+      layers.push(layer);
+      continue;
+    }
+    took = true;
+    const sound = rest.map(neat).filter((ring) => ring.length >= 3 && Math.abs(area(ring)) > least);
+    const made = sound.filter((ring) => area(ring) > 0).map((outer) => ({ outer, holes: [] as P2[][], size: area(outer) }));
+    for (const hole of sound.filter((ring) => area(ring) < 0)) {
+      /* A hole is in the smallest outline that has what the hole is the edge of. */
+      const p = beside(hole);
+      let home: (typeof made)[number] | null = null;
+      for (const each of made) if (inside(p, each.outer) && (!home || each.size < home.size)) home = each;
+      home?.holes.push(hole);
+    }
+    const outlines: Outline[] = [];
+    const loft: LoftOutline[] = [];
+    const pieces: Piece[] = [];
+    for (const each of made) {
+      const outline: Outline = { outer: offGrid(each.outer), holes: each.holes.map(offGrid) };
+      /* Which of the layer's outlines it is a piece of, for the middle that one grew about. */
+      const p = back(beside(each.outer));
+      const from = layer.outlines.findIndex((whole) => insideOutlines(p, [whole]));
+      const centre = layer.loft[from]?.centre ?? centroid((layer.outlines[from] ?? outline).outer);
+      outlines.push(outline);
+      if (layer.loft.length) {
+        const all = [outline.outer, ...outline.holes];
+        loft.push({ rings: all.map(ringOf), centre, caps: capsOf(all) });
+      }
+      if (layer.pieces.length) for (const points of rowsOf(outline, tall)) pieces.push({ points, centre });
+    }
+    if (outlines.length) layers.push({ ...layer, outlines, template: buildTemplate(outlines), loft, pieces });
+  }
+  if (!took) return { sym, took: false };
+  if (!layers.length) return { sym: null, took: true };
+  return { sym: { ...sym, id: sym.id.includes("/") ? sym.id : `${sym.id}/bitten`, layers }, took: true };
+}
+
+let built: SymbolDef[] | null = null;
+
+/** Every shape there is, worked out once. Needs a browser: the path data is read with its parser. */
+export function symbols(): SymbolDef[] {
+  if (!built) built = SKETCHES.map(build).filter((s) => s.layers.length > 0);
+  return built;
+}

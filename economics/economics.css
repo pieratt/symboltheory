@@ -1,0 +1,483 @@
+/*
+ * Symbolic Logic.
+ *
+ * One screen, and the figure has all of it. Everything that is said is in
+ * the corner over its top left (site/corner.css), with nothing behind it,
+ * so the figure shows between the lines.
+ *
+ * Black on stark white, and a little as if it had been through a copier:
+ * specks on the white, specks out of the black. Grey for whatever is
+ * secondary. One spot of colour, on the "live" tag; and, on the figure, two
+ * asides that are in colour and out of character on purpose.
+ */
+
+html:has(.sl-page),
+html:has(.sl-page) body {
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  overscroll-behavior: none;
+}
+
+html:has(.sl-page) {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html:has(.sl-page) body {
+  letter-spacing: 0;
+}
+.sl-page {
+  /* The frame in the corner stops above the figure's controls. */
+  --sl-below: 7.75rem;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overflow: clip;
+  background: var(--sl-paper);
+}
+
+/* ── The screen ───────────────────────────────────────────────────────── */
+
+.sl-shell {
+  position: absolute;
+  inset: 0;
+}
+
+/* ── Fig. 1 ───────────────────────────────────────────────────────────── */
+
+/*
+ * A ladder: one point at the top, one ideal, a ring of symbols, and a cloud
+ * with no edge. It has the whole window, and the text sits over it.
+ */
+.sl-fig {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+}
+
+.sl-fig-stage {
+  position: absolute;
+  inset: 0;
+  --sl-u: 1;
+  --sl-hit: 22px;
+}
+
+.sl-fig-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The whole window takes a drag, and a press on a point holds it. */
+.sl-fig-surface {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.sl-fig-surface[data-dragging] {
+  cursor: grabbing;
+}
+
+/* Wherever the pointer is on a point, on the figure or on the text over it, it says so. */
+.sl-page[data-over] .sl-fig-surface:not([data-dragging]),
+.sl-page[data-over] .sl-panel,
+.sl-page[data-over] .sl-panel * {
+  cursor: pointer;
+}
+
+/* Until the script has placed them, nothing laid over the canvas shows. */
+.sl-fig-stage:not([data-ready]) :is(.sl-fig-tier, .sl-fig-nodes, .sl-fig-pics) {
+  visibility: hidden;
+}
+
+.sl-fig-tier {
+  transition: opacity 0.5s ease, top 0.6s ease;
+}
+
+.sl-fig-stage[data-turned] .sl-fig-tier {
+  opacity: 0;
+}
+
+/* The four layers, named in a column beside the figure. The script sets where each sits. */
+.sl-fig-tier {
+  position: absolute;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Over them, what the column measures. */
+.sl-fig-tier span {
+  margin-left: 0.7em;
+  color: var(--sl-faint);
+}
+
+.sl-fig-nodes {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/*
+ * A point of the top three layers. The canvas draws it, and the script finds
+ * the pointer for itself; this is only somewhere for the keyboard to go,
+ * moved to wherever the turn has put the point. Its size follows the
+ * figure's (--sl-hit).
+ */
+.sl-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--sl-hit);
+  height: var(--sl-hit);
+  margin: calc(var(--sl-hit) / -2) 0 0 calc(var(--sl-hit) / -2);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: none;
+}
+
+/*
+ * The small picture that floats beside a point while the pointer is on it.
+ * The script sizes each and puts it where there is room. It is laid on like
+ * ink, so its white is the page's white and the figure shows through. The
+ * holder must not make a layer of its own, or the ink would have nothing to
+ * be laid on.
+ */
+.sl-fig-pics {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sl-pic {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.sl-pic[data-on] {
+  opacity: 1;
+  transition-duration: 0.24s;
+}
+
+/* A photograph, as it is. */
+.sl-pic span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: center / cover no-repeat;
+  animation: sl-float 3.8s ease-in-out infinite alternate;
+}
+
+.sl-pic:nth-child(2) span {
+  animation-delay: -1.3s;
+}
+
+.sl-pic:nth-child(3) span {
+  animation-delay: -2.6s;
+}
+
+@keyframes sl-float {
+  from {
+    transform: translateY(-2px);
+  }
+  to {
+    transform: translateY(2px);
+  }
+}
+
+/*
+ * Whatever is set over the figure is turned inside out and laid on as the
+ * figure's own ink is, so that it reads black on the paper, dark on the grey
+ * plane and white on the black one, wherever the planes are turned to.
+ */
+.sl-fig-foot,
+.sl-fig-tier {
+  filter: invert(1);
+  mix-blend-mode: difference;
+}
+
+/* What is lit, and how to work it: bottom left, out of the figure's way. */
+.sl-fig-foot {
+  position: absolute;
+  bottom: 13px;
+  left: var(--sl-pad);
+  z-index: 4;
+  width: min(var(--sl-box-w), 100vw - 2 * var(--sl-pad));
+  pointer-events: none;
+}
+
+/*
+ * Which of the three versions is showing: three boxes, as on a form, with
+ * one filled in.
+ */
+.sl-fig-versions {
+  display: flex;
+  align-items: center;
+  gap: 0 1.3em;
+  margin-bottom: 7px;
+  color: var(--sl-faint);
+  font-family: var(--sl-mono-stack);
+  font-size: var(--sl-small);
+  line-height: var(--sl-line);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.sl-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--sl-soft);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sl-version::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+}
+
+.sl-version:hover,
+.sl-version[aria-pressed="true"] {
+  color: var(--sl-ink);
+}
+
+.sl-version[aria-pressed="true"]::before {
+  background: currentColor;
+}
+
+/* The steps of the argument: back, the steps by number, forward, and what the one showing says. */
+.sl-step-turn {
+  margin: 0;
+  padding: 3px 2px;
+  border: 0;
+  background: none;
+  color: var(--sl-soft);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.sl-step-turn:hover {
+  color: var(--sl-ink);
+}
+
+.sl-step-turn:disabled {
+  color: var(--sl-faint);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.sl-fig-steps {
+  gap: 0 1em;
+}
+
+/* What the step says, small, where there is no room for it large. */
+.sl-step-says {
+  display: none;
+  color: var(--sl-ink);
+}
+
+/* What the step says: large, at the top, to the right of the text. */
+.sl-fig-says {
+  position: absolute;
+  top: var(--sl-pad);
+  left: calc(var(--sl-pad) + var(--sl-box-w) + 28px);
+  z-index: 2;
+  width: min(13em, 100vw - var(--sl-box-w) - 3 * var(--sl-pad) - 28px);
+  /* Always three lines' room, so the figure does not shift as the words change. */
+  min-height: 3.06em;
+  margin: 0;
+  color: rgb(var(--sl-ink-rgb));
+  font-family: var(--sl-sans);
+  font-size: clamp(1.25rem, 2.1vw, 2.125rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  pointer-events: none;
+  animation: sl-says 0.5s ease both;
+}
+
+@keyframes sl-says {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 820px) {
+  .sl-fig-says {
+    display: none;
+  }
+
+  .sl-step-says {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-fig-says {
+    animation: none;
+  }
+}
+
+.sl-fig-tier[data-off] {
+  opacity: 0;
+}
+
+/* Two lines are kept for it whether or not both are in use, so the figure does not shift as it changes. */
+.sl-fig-read {
+  min-height: calc(2 * var(--sl-line));
+}
+
+.sl-read {
+  overflow: hidden;
+  color: var(--sl-ink);
+  white-space: nowrap;
+}
+
+.sl-read[data-ink="second"] {
+  color: var(--sl-soft);
+}
+
+/* The counts after each name, a step lighter than the name. */
+.sl-read span {
+  margin-left: 0.9em;
+  color: var(--sl-soft);
+}
+
+.sl-read[data-ink="second"] span {
+  color: var(--sl-faint);
+}
+
+/* What the two have in common is the point of setting them side by side. */
+.sl-read .sl-read-both {
+  margin-left: 1.5em;
+  color: var(--sl-ink);
+}
+
+.sl-fig-hint {
+  margin-top: 2px;
+  color: var(--sl-faint);
+}
+
+.sl-hint-touch {
+  display: none;
+}
+
+/* ── The copier ───────────────────────────────────────────────────────── */
+
+/*
+ * Over everything, a sheet of specks: dark ones, which show on the white,
+ * and white ones, which show where they fall on ink. It takes no pointer.
+ */
+.sl-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  background: url("/symboliclogic/grain.png") 0 0 / 420px 420px;
+  pointer-events: none;
+}
+
+
+@media (hover: none) {
+  .sl-version {
+    padding: 7px 0;
+  }
+
+  .sl-fig-versions {
+    margin-bottom: 2px;
+  }
+
+  .sl-hint-mouse {
+    display: none;
+  }
+
+  .sl-hint-touch {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-scroll {
+    scroll-behavior: auto;
+  }
+
+  .sl-nav a,
+  .sl-thumb,
+  .sl-version {
+    transition: none;
+  }
+
+  .sl-pic span {
+    animation: none;
+  }
+}
+
+/* The layers' names are the figure's headings: set large, black and heavy. */
+.sl-fig-tier {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  letter-spacing: 0.1em;
+  color: var(--sl-ink);
+  -webkit-text-stroke: 0.35px currentColor;
+}
+.sl-fig-tier span {
+  margin-left: 0.6em;
+  font-size: var(--sl-small);
+  letter-spacing: 0.02em;
+  color: var(--sl-soft);
+  -webkit-text-stroke: 0;
+}
+
+/* While the last step gives way to the first, the layers' names stand back, and come in again where the first step puts them. */
+.sl-fig-stage[data-wipe] .sl-fig-tier {
+  opacity: 0;
+  transition: opacity 0.2s ease, top 0s linear 0.25s;
+}
+
+/* A picture the figure shows by itself comes and goes slowly. */
+.sl-pic[data-slow] {
+  transition-duration: 1.2s;
+}
+.sl-pic[data-slow][data-on] {
+  transition-duration: 1.6s;
+}
+.sl-pic[data-slow] span {
+  animation: none;
+}

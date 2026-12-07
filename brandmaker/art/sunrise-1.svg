@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An idea for the store: a sun and five rays in a diamond. From "pre-brand-ideas.ai", the fifth of the row of six. Made by tools/brandmaker-art.py (5e9bae77). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 999.99 1000">
+<defs>
+<clipPath id="c0"><path d="M 0 500.01 L 499.99 1000 L 999.99 500.01 L 499.99 0.01 Z"/></clipPath>
+<clipPath id="c1"><path d="M 240.07 736.2 L 759.66 736.2 L 759.66 1001.9 L 240.07 1001.9 Z"/></clipPath>
+</defs>
+<path d="M 999.99 499.99 L 500.03 999.95 L 834.84 334.84 Z" fill="#e31c24"/>
+<path d="M 0 499.99 L 165.15 334.84 L 499.96 999.97 Z" fill="#662db2"/>
+<path d="M 499.96 999.97 L 165.15 334.84 L 343.97 156.03 L 499.99 999.99 Z" fill="#1bca56"/>
+<path d="M 656.02 156.03 L 834.84 334.84 L 500.03 999.95 L 499.99 999.99 Z" fill="#f18f0b"/>
+<path d="M 499.99 999.99 L 343.97 156.03 L 499.99 0 L 656.02 156.03 Z" fill="#1b5cd3"/>
+<g clip-path="url(#c1)"><g clip-path="url(#c0)"><path d="M 242.62 994.74 C 242.62 1136.87 357.85 1252.11 499.99 1252.11 C 642.13 1252.11 757.35 1136.87 757.35 994.74 C 757.35 852.61 642.13 737.38 499.99 737.38 C 357.85 737.38 242.62 852.61 242.62 994.74" fill="#ffde00"/></g></g>
+</svg>

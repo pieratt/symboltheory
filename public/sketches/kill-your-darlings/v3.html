@@ -1,0 +1,1504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kill Your Darlings · Symboltheory</title>
+<style>
+/*
+ * Kill Your Darlings, as a post on Symboltheory.
+ *
+ * The game has the whole window. Everything that is said sits over its top left corner, with nothing behind it:
+ * the headline, then a small box of text that scrolls inside itself. That corner is the same on every page of the
+ * site (the .sl- rules below are the site's own, with the ink and the paper changed round for a dark page).
+ */
+:root { --bg: #060606; --fg: #f2f1ec; --dim: rgba(242, 241, 236, .55); --line: rgba(242, 241, 236, .18); --accent: #0fd4c4; --hot: #ff3b1f;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; --mono: "Fragment Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: var(--sans); -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.mono { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+
+/* ── The corner: the site's headline and its box of text ─────────────── */
+.sl-page {
+  --sl-ink-rgb: 242, 241, 236; --sl-paper: #060606;
+  --sl-ink: rgb(var(--sl-ink-rgb)); --sl-text: rgba(var(--sl-ink-rgb), .8); --sl-soft: rgba(var(--sl-ink-rgb), .58); --sl-faint: rgba(var(--sl-ink-rgb), .44); --sl-rule: rgba(var(--sl-ink-rgb), .18);
+  --sl-box-w: 18.75rem; --sl-box-h: 31.25rem; --sl-size: .625rem; --sl-line: .84375rem; --sl-small: .5625rem;
+  --sl-pad: 16px; --sl-id: 2.5rem; --sl-gutter: 20px;
+  --sl-sans: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; --sl-mono-stack: "Fragment Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+/* It is laid on as a difference, so it stays readable when the board under it turns white. */
+.sl-corner { position: fixed; top: 0; left: 0; z-index: 6; display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; padding: var(--sl-pad); pointer-events: none;
+  color: var(--sl-ink); font-family: var(--sl-sans); font-size: var(--sl-size); line-height: var(--sl-line); letter-spacing: 0; mix-blend-mode: difference; }
+.sl-corner p, .sl-corner h1, .sl-corner h2, .sl-corner h3, .sl-corner ol, .sl-corner ul { margin: 0; padding: 0; font: inherit; list-style: none; }
+.sl-corner a { color: inherit; text-decoration: underline; text-decoration-color: var(--sl-faint); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sl-corner a:hover { text-decoration-color: currentColor; }
+.sl-corner em { font-style: normal; }
+.sl-head { margin: 0 0 0 -.035em !important; color: var(--sl-ink); font-family: var(--sl-sans) !important; font-size: clamp(2.375rem, min(5vw, 9.5vh), 6rem) !important; font-weight: 700 !important;
+  line-height: .72 !important; letter-spacing: -.045em; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.sl-panel { position: relative; display: flex; flex-direction: column; width: min(var(--sl-box-w), 100vw - 2 * var(--sl-pad));
+  max-height: min(var(--sl-box-h), max(56vh, 100vh - 13.5rem)); max-height: min(var(--sl-box-h), max(56dvh, 100dvh - 13.5rem)); margin-top: 16px; pointer-events: auto; transition: opacity .3s ease; }
+.sl-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1em; }
+.sl-line { grid-column: 1 / -1; color: var(--sl-soft); }
+.sl-id, .sl-h, .sl-date, .sl-nav, .sl-foot { font-family: var(--sl-mono-stack) !important; font-size: var(--sl-small) !important; line-height: var(--sl-line); letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.sl-id, .sl-h, .sl-date, .sl-foot { color: var(--sl-soft); }
+.sl-nav { display: flex; flex-wrap: wrap; gap: 0 .95em; margin-top: 9px; padding-bottom: 6px; border-bottom: 1px solid var(--sl-rule); }
+.sl-nav a { color: var(--sl-soft); text-decoration: none; transition: color .15s ease; }
+.sl-nav a:hover, .sl-nav a[aria-current] { color: var(--sl-ink); }
+.sl-box { position: relative; display: flex; flex: 1 1 auto; min-height: 0; }
+.sl-scroll { position: relative; flex: 1 1 auto; min-width: 0; padding: 10px var(--sl-gutter) 0 0; overflow-y: auto; overscroll-behavior: contain; }
+.sl-scroll:focus-visible { outline: 0; }
+.sl-scroll-in { padding-bottom: 16px; }
+.sl-panel[data-scroll] .sl-scroll { scrollbar-width: none; }
+.sl-panel[data-scroll] .sl-scroll::-webkit-scrollbar { display: none; }
+.sl-panel[data-scroll="start"] .sl-scroll { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
+.sl-panel[data-scroll="mid"] .sl-scroll { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 26px), transparent); }
+.sl-panel[data-scroll="end"] .sl-scroll { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 10px); mask-image: linear-gradient(to bottom, transparent, #000 10px); }
+.sl-bar { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; touch-action: none; }
+.sl-bar::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; background: var(--sl-rule); }
+.sl-thumb { position: absolute; top: 0; right: 0; width: 3px; min-height: 16px; background: var(--sl-ink); transition: width .15s ease; }
+.sl-bar:hover .sl-thumb, .sl-panel[data-dragging] .sl-thumb { width: 5px; }
+.sl-panel:not([data-scroll]) .sl-bar, .sl-panel[data-scroll="none"] .sl-bar { visibility: hidden; }
+.sl-sec { margin-top: 22px; padding-top: 6px; border-top: 1px solid var(--sl-rule); }
+.sl-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.sl-sec > p + p, .sl-more + .sl-more { margin-top: .7em; }
+.sl-more, .sl-item p { color: var(--sl-text); text-wrap: pretty; }
+.sl-h { margin-bottom: 8px !important; }
+.sl-item { display: grid; grid-template-columns: var(--sl-id) minmax(0, 1fr); }
+.sl-item + .sl-item { margin-top: .6em !important; }
+.sl-rows.tight .sl-item + .sl-item { margin-top: .15em !important; }
+.sl-item em { color: var(--sl-ink); }
+.sl-item small, .sl-more small { color: var(--sl-faint); font-size: inherit; }
+.sl-foot { display: flex; flex-wrap: wrap; gap: 0 1.5em; margin-top: 22px; padding-top: 6px; border-top: 1px solid var(--sl-rule); }
+/* What can be pressed in the box is set as text, like everything else in it. */
+.sl-corner button { margin: 0; padding: 0; border: 0; background: none; color: var(--sl-ink); font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+.sl-corner button.lk { text-decoration: underline; text-decoration-color: var(--sl-faint); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sl-corner button.lk:hover { text-decoration-color: currentColor; }
+/* While the board is live the text steps back and lets the pointer through; paused, it is all there again. */
+body[data-s="play"]:not([data-paused]) .sl-panel, body[data-s="warp"] .sl-panel { opacity: .4; pointer-events: none; }
+
+/* ── The toolbox, in the box and on the cards ────────────────────────── */
+.shop { margin: 0; padding: 0; list-style: none; }
+.shop button { display: grid; grid-template-columns: var(--sl-id, 2.5rem) minmax(0, 1fr) auto; column-gap: 0; width: 100%; align-items: baseline; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.shop .k, .shop .pr { font-family: var(--mono); font-size: .9em; letter-spacing: .02em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+.shop .k { opacity: .58; } .shop .nm i { font-style: normal; opacity: .58; margin-left: .3em; font-family: var(--mono); font-size: .9em; }
+.shop .ds { opacity: .58; } .shop .pr { padding-left: 1em; }
+.shop button[disabled] { cursor: default; } .shop button[disabled] .w, .shop button[disabled] .pr, .shop button[disabled] .k { opacity: .45; }
+.shop button.can .pr { color: var(--accent); }
+.shop button.can:hover .nm { text-decoration: underline; text-underline-offset: 2px; }
+.sl-corner .shop li + li { margin-top: .35em; }
+.card .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
+.card .shop button { grid-template-columns: 22px minmax(0, 1fr) auto; padding: 9px 11px; border: 2px solid var(--line); font-size: 13px; line-height: 1.3; height: 100%; transition: border-color .15s, background .15s; }
+.card .shop .w { display: grid; } .card .shop .ds { font-size: 11px; }
+.card .shop button.can { border-color: var(--fg); }
+.card .shop button.can:hover { border-color: var(--accent); background: rgba(242, 241, 236, .06); }
+
+/* ── The board's own lettering ───────────────────────────────────────── */
+.hud { position: fixed; z-index: 2; pointer-events: none; color: var(--dim); font: 700 12px/1.7 var(--sans); letter-spacing: .07em; text-transform: uppercase; }
+.hud b { color: var(--fg); font-weight: 700; } .hud i { color: var(--accent); font-style: normal; }
+#h-tr { right: 20px; top: 16px; text-align: right; } #h-bl { left: 20px; bottom: 16px; }
+#h-tr .n { font-size: 60px; letter-spacing: -.04em; line-height: 1; color: var(--fg); font-variant-numeric: tabular-nums; text-transform: none; margin: 2px 0 2px; }
+.bar { display: block; height: 8px; width: 230px; margin: 5px 0 0 auto; background: var(--line); } .bar span { display: block; height: 100%; margin-left: auto; background: var(--accent); }
+.segs { display: flex; gap: 3px; width: 230px; margin: 8px 0 7px auto; } .segs s { flex: 1; height: 10px; background: var(--line); text-decoration: none; } .segs s.on { background: var(--accent); }
+.pips { display: inline-flex; gap: 5px; margin-right: 10px; vertical-align: -2px; } .pips s { display: block; text-decoration: none; }
+.pips .tri { width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 14px solid var(--accent); } .pips .sq { width: 13px; height: 13px; background: var(--accent); }
+/* The keyboard, at the side: big square keys that light as they are pressed. */
+#legend { position: fixed; z-index: 2; right: 20px; top: 190px; display: grid; gap: 6px; justify-items: end; pointer-events: none; transition: opacity .3s; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+#legend .r { display: flex; align-items: center; justify-content: flex-end; gap: 6px; } #legend .cap { margin-right: 6px; }
+#legend kbd { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 2px solid var(--fg); border-radius: 0; background: rgba(6, 6, 6, .6); color: var(--fg); font: 700 16px/1 var(--sans); letter-spacing: 0; }
+#legend kbd.w { width: 138px; font-size: 12px; letter-spacing: .12em; } #legend kbd.on { background: var(--fg); color: #000; }
+body[data-s="play"]:not([data-paused]) #legend { opacity: .5; }
+body[data-s="warp"] #legend, body[data-s="wipe"] #legend, body[data-s="over"] #legend { display: none; }
+@media (max-height: 780px) { #legend { gap: 5px; } #legend kbd { width: 36px; height: 36px; font-size: 14px; } #legend kbd.w { width: 118px; font-size: 11px; } }
+@media (max-width: 980px), (max-height: 620px), (pointer: coarse) { #legend { display: none; } }
+#toast { z-index: 8; left: 50%; bottom: 100px; transform: translateX(-50%); text-align: center; white-space: nowrap; opacity: 0; transition: opacity .25s; color: var(--fg); max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+body[data-s="wipe"] #toast, body[data-s="over"] #toast { bottom: 18px; padding: 5px 12px; background: var(--fg); color: #000; }
+#banner { z-index: 8; left: 50%; top: 31%; transform: translate(-50%, -50%); text-align: center; opacity: 0; transition: opacity .4s; width: 92vw; }
+body[data-s="over"] #banner { display: none; }
+#banner .t { font-family: var(--sans); font-size: clamp(30px, 5vw, 64px); font-weight: 700; letter-spacing: -.04em; text-transform: none; color: var(--fg); line-height: 1; margin-bottom: 8px; }
+#touch { position: fixed; z-index: 3; left: 16px; bottom: 100px; display: none; gap: 8px; }
+@media (pointer: coarse) { body[data-s="play"] #touch { display: flex; } body[data-s="play"] #toast { bottom: 158px; } }
+.screen { position: fixed; inset: 0; z-index: 5; display: grid; justify-items: start; align-items: center; align-items: safe center; padding: calc(clamp(2.375rem, min(5vw, 9.5vh), 6rem) + 34px) 24px 24px calc(var(--sl-box-w) + 76px); overflow: auto; }
+.screen[hidden] { display: none; }
+.card { width: min(560px, 100%); display: grid; gap: 18px; padding: 8px 0; animation: rise .4s ease both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.card h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: .88; letter-spacing: -.05em; font-weight: 700; }
+.card h1 em { font-style: normal; color: var(--accent); }
+.card h2 { margin: 6px 0 -8px; font-weight: 400; color: var(--dim); } .card h2 b { color: var(--fg); font-weight: 400; }
+.lede { margin: 0; color: var(--dim); font-size: 15px; line-height: 1.5; max-width: 46ch; }
+.lede b { color: var(--fg); font-weight: 400; }
+.keys { color: var(--dim); line-height: 2.1; }
+kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--fg); }
+.btn { font: 700 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; border: 2px solid var(--fg); padding: 13px 16px; border-radius: 0; color: var(--fg); background: rgba(6, 6, 6, .6); cursor: pointer; }
+.btn:hover, .btn:focus-visible { background: var(--fg); color: #000; outline: none; }
+.btn.go { background: var(--accent); border-color: var(--accent); color: #000; padding: 17px 30px; font-size: 15px; }
+.btn.go:hover, .btn.go:focus-visible { background: var(--fg); border-color: var(--fg); }
+.row { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; }
+.dim { color: var(--dim); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 14px; margin: 0; }
+.stats div { border-top: 2px solid var(--fg); padding-top: 10px; }
+.stats dt { color: var(--dim); } .stats dd { margin: 4px 0 0; white-space: nowrap; font-size: 26px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stats dd em { font-style: normal; color: var(--accent); }
+.surv { display: flex; align-items: center; gap: 14px; } .surv canvas { width: 64px; height: 64px; display: block; flex: none; }
+.top { display: grid; gap: 4px; color: var(--dim); max-width: 420px; }
+.top div { display: grid; grid-template-columns: 26px 54px minmax(0, 1fr) auto; gap: 10px; }
+.top div b { color: var(--fg); font-weight: 400; } .top div.me { color: var(--accent); } .top div.me b { color: var(--accent); }
+.sl-corner .top { gap: 1px; } .sl-corner .top div { grid-template-columns: var(--sl-id) 3.4em minmax(0, 1fr) auto; gap: 0; }
+#o-name { font-family: var(--mono); font-size: 13px; letter-spacing: .3em; text-transform: uppercase; width: 96px; padding: 11px 12px; border: 2px solid var(--fg); border-radius: 0; background: none; color: var(--fg); text-align: center; }
+#o-name:focus { outline: none; border-color: var(--fg); }
+@media (max-width: 860px) {
+  .sl-page { --sl-pad: 14px; --sl-size: .6875rem; --sl-line: .9375rem; }
+  .sl-head { font-size: min(2.375rem, 11.2vw) !important; }
+  .sl-panel { max-height: 30vh; max-height: 30dvh; margin-top: 12px; }
+  body[data-s="play"] .sl-panel, body[data-s="warp"] .sl-panel { display: none; }
+  body[data-s="play"][data-paused] .sl-panel { display: flex; }
+  .screen { padding: calc(30dvh + 96px) 16px 24px; align-items: start; }
+  #h-tr { top: 58px; right: 14px; } #h-tr .n { font-size: 34px; } .hud { font-size: 10px; } .bar, .segs { width: 150px; }
+  #h-bl { left: 14px; top: 60px; bottom: auto; }
+  body:not([data-s="play"]):not([data-s="warp"]) #h-tr, body:not([data-s="play"]):not([data-s="warp"]) #h-bl, body[data-paused] #h-tr, body[data-paused] #h-bl { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+</style>
+<style>/* Framed as a sketch: the corner is the viewer's, not the fossil's. */ .sl-corner{visibility:hidden!important;pointer-events:none!important}</style>
+</head>
+<body class="sl-page" data-s="warp">
+<canvas id="c"></canvas>
+
+<div class="sl-corner">
+  <h1 class="sl-head" id="head">SYMBOLTHEORY</h1>
+  <div class="sl-panel" id="panel">
+    <header class="sl-top">
+      <p class="sl-name">Kill Your Darlings</p>
+      <p class="sl-date" id="p-date"></p>
+      <p class="sl-line">A shooter made of the logos that did not make it</p>
+    </header>
+    <nav class="sl-nav" aria-label="Sections">
+      <a href="#about">About</a><a href="#toolbox">Toolbox</a><a href="#levels">Levels</a><a href="#scores">Scores</a><a href="#keys">Keys</a>
+    </nav>
+    <div class="sl-box">
+      <div class="sl-scroll" id="p-scroll" tabindex="0" role="region" aria-label="Text">
+        <div class="sl-scroll-in" id="p-in">
+          <section class="sl-sec" id="about" aria-label="About">
+            <p id="p-about"></p>
+            <p class="sl-more">Each project is a level, the smallest first: the bigger the project, the more there is to kill. The dead pile up in the bottom right corner, one column a level, as proof of work.</p>
+            <p class="sl-more">New tools fall out of what you kill. Killing leaves ink, ink makes the tools better, and all of it is kept between runs.</p>
+          </section>
+          <section class="sl-sec" id="toolbox">
+            <h2 class="sl-h">Toolbox · <span class="inkn"></span></h2>
+            <ul class="shop" data-shop></ul>
+          </section>
+          <section class="sl-sec" id="levels">
+            <h2 class="sl-h">Levels</h2>
+            <ol class="sl-rows tight" id="p-levels"></ol>
+          </section>
+          <section class="sl-sec" id="scores">
+            <h2 class="sl-h">Scores</h2>
+            <div class="top" id="p-top"></div>
+          </section>
+          <section class="sl-sec" id="keys">
+            <h2 class="sl-h">Keys</h2>
+            <ul class="sl-rows tight">
+              <li class="sl-item"><span class="sl-id">← →</span><p>Turn, or aim with the mouse</p></li>
+              <li class="sl-item"><span class="sl-id">↑</span><p>Thrust</p></li>
+              <li class="sl-item"><span class="sl-id">Space</span><p>Fire, or click</p></li>
+              <li class="sl-item"><span class="sl-id">F</span><p>The heavy tool, or right-click</p></li>
+              <li class="sl-item"><span class="sl-id">1–5</span><p>Change tool. <em>Q</em> and <em>E</em> go round them</p></li>
+              <li class="sl-item"><span class="sl-id">X</span><p>Select all, and delete</p></li>
+              <li class="sl-item"><span class="sl-id">Shift</span><p>Jump</p></li>
+              <li class="sl-item"><span class="sl-id">P</span><p>Pause. <em>M</em> for sound</p></li>
+            </ul>
+            <p class="sl-more" style="margin-top:.9em"><button type="button" class="lk" id="p-first">Start over from level 1</button></p>
+          </section>
+          <footer class="sl-foot"><p>© 2026 Ben Pieratt</p><p>symboliclogic.co</p></footer>
+        </div>
+      </div>
+      <div class="sl-bar" id="p-bar" aria-hidden="true"><div class="sl-thumb" id="p-thumb"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="hud" id="h-tr"></div>
+<div class="hud" id="h-bl"></div>
+<div class="hud" id="toast"></div>
+<div class="hud" id="banner"></div>
+<div id="legend" aria-hidden="true">
+  <div class="r"><span class="cap">Fly</span><kbd data-k="left">←</kbd><kbd data-k="up">↑</kbd><kbd data-k="right">→</kbd></div>
+  <div class="r"><span class="cap">Fire</span><kbd class="w" data-k="space">Space</kbd></div>
+  <div class="r"><span class="cap">Heavy tool</span><kbd data-k="f">F</kbd></div>
+  <div class="r"><span class="cap">Select all</span><kbd data-k="x">X</kbd></div>
+  <div class="r"><span class="cap">Jump</span><kbd data-k="shift">⇧</kbd></div>
+  <div class="r"><span class="cap">Pause</span><kbd data-k="p">P</kbd></div>
+  <div class="r"><span class="cap">Aim · click</span><kbd class="w" data-k="mouse">Mouse</kbd></div>
+</div>
+<div id="touch"><button class="btn" id="b-heavy" type="button">Heavy</button><button class="btn" id="b-bomb" type="button">Select all</button></div>
+
+<div class="screen" id="wipe" hidden>
+  <div class="card">
+    <div class="mono dim" id="w-k"></div>
+    <h1 id="w-h"></h1>
+    <div class="surv"><canvas id="w-ship"></canvas><p class="lede" id="w-p"></p></div>
+    <dl class="stats mono" id="w-stats"></dl>
+    <div class="row"><button class="btn go" id="w-next" type="button"></button></div>
+    <h2 class="mono">Toolbox · <b class="inkn"></b></h2>
+    <ul class="shop" data-shop></ul>
+  </div>
+</div>
+<div class="screen" id="over" hidden>
+  <div class="card">
+    <h1 id="o-h"></h1>
+    <p class="lede" id="o-p"></p>
+    <dl class="stats mono" id="o-stats"></dl>
+    <div class="row" id="o-enter" hidden><span class="mono dim">A high score. Your initials</span><input id="o-name" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Your initials"><button class="btn" id="o-save" type="button">Save</button></div>
+    <div class="top mono" id="o-top"></div>
+    <div class="row"><button class="btn go" id="o-again" type="button"></button><button class="btn" id="o-first" type="button">From level 1</button></div>
+    <h2 class="mono">Toolbox · <b class="inkn"></b></h2>
+    <ul class="shop" data-shop></ul>
+  </div>
+</div>
+
+<script src="/kill-your-darlings/darlings.js?v=1796019593"></script>
+<script>
+const KYD = window.KYD, $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d'), probe = document.createElement('canvas').getContext('2d');
+const pad2 = n => String(n).padStart(2, '0'), pad3 = n => String(n).padStart(3, '0'), R = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2, fmt = n => Math.round(n).toLocaleString('en-US');
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, eo = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3), ei = t => Math.pow(clamp(t, 0, 1), 3);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+const FG = '#f2f1ec', MONO = '"Fragment Mono", ui-monospace, Menlo, monospace', SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+function hash(s) { s = String(s); let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('kyd.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('kyd.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let W = 0, H = 0, DPR = 1, headR = 0;
+
+/* ---------- drawing a sketch, or any part of one ---------- */
+function shape(p) { return p._p || (p._p = new Path2D(p.d)); }
+function fillOf(c, p) {
+  if (typeof p.f === 'string') return p.f;
+  if (!p._g) { const [x1, y1, x2, y2, st] = p.f.g; p._g = c.createLinearGradient(x1, y1, x2, y2); for (const [o, col] of st) p._g.addColorStop(o, col); }
+  return p._g;
+}
+function paint(c, prims, ghost, px) {          // px: one screen pixel in the sketch's own units
+  for (const p of prims) {
+    const pa = shape(p);
+    if (ghost) { c.strokeStyle = FG; c.lineWidth = 3 * px; c.lineJoin = 'round'; c.stroke(pa); continue; }
+    if (p.c) { c.save(); for (const grp of p.c) { if (!grp._p) { grp._p = new Path2D(); for (const q of grp) grp._p.addPath(new Path2D(q.d)); } c.clip(grp._p, grp[0].r ? 'evenodd' : 'nonzero'); } }
+    if (p.o != null) c.globalAlpha = p.o;
+    if (p.f) { c.fillStyle = fillOf(c, p); c.fill(pa, p.r ? 'evenodd' : 'nonzero'); }
+    if (p.s) { c.strokeStyle = p.s[0]; c.lineWidth = p.s[1]; c.lineJoin = p.j || 'miter'; c.stroke(pa); }
+    c.globalAlpha = 1;
+    if (p.c) c.restore();
+  }
+}
+function still(c, m, size) {                     // a sketch centred in a small canvas (the cards)
+  const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; c.width = w * d; c.height = h * d;
+  const x = c.getContext('2d'), [vx, vy, vw, vh] = m.vb, s = Math.min(w, h) * (size || .8) / Math.max(vw, vh);
+  x.setTransform(d * s, 0, 0, d * s, d * (w / 2 - (vx + vw / 2) * s), d * (h / 2 - (vy + vh / 2) * s));
+  paint(x, m.k, m.k.every(p => p.ko), 1 / s);
+}
+
+/* ---------- sound: a few oscillator blips, nothing loaded ---------- */
+let ac = null, muted = store.get('mute', false);
+function blip(f, t, type, v, slide, at) {
+  if (muted || !awake) return;                          // no sound before the first key or click: a browser holds it back, then plays it all at once
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), a = ac.createGain(), n = ac.currentTime + (at || 0);
+    o.type = type || 'square'; o.frequency.setValueAtTime(f, n); if (slide) o.frequency.exponentialRampToValueAtTime(slide, n + t);
+    a.gain.setValueAtTime(v || .05, n); a.gain.exponentialRampToValueAtTime(.0001, n + t);
+    o.connect(a).connect(ac.destination); o.start(n); o.stop(n + t);
+  } catch (e) {}
+}
+const tune = (notes, type, v) => notes.forEach((f, i) => blip(f, .14, type || 'square', v || .04, 0, i * .085));
+
+/* ---------- each project's sketches arrive when its level starts ---------- */
+const packs = {}, waiting = {};
+window.KYD_PACK = (key, data) => { packs[key] = data; (waiting[key] || []).forEach(f => f[0](data)); delete waiting[key]; };
+function loadPack(key) {
+  if (packs[key]) return Promise.resolve(packs[key]);
+  return new Promise((res, rej) => {
+    if (waiting[key]) { waiting[key].push([res, rej]); return; }
+    waiting[key] = [[res, rej]];
+    const ask = left => {                              // a busy local server can drop a request: ask again, twice at most
+      const s = document.createElement('script'); s.src = '/kill-your-darlings/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
+      s.onerror = () => {
+        s.remove();
+        if (left > 0) return setTimeout(() => ask(left - 1), 400);
+        (waiting[key] || []).forEach(f => f[1](new Error('pack ' + key))); delete waiting[key];
+      };
+      document.head.appendChild(s);
+    };
+    ask(2);
+  });
+}
+
+/* ---------- the levels: every project, the one with the fewest sketches first ---------- */
+const LEVELS = KYD.campaigns.slice().sort((a, b) => a.total - b.total || a.all - b.all || String(a.year).localeCompare(String(b.year)));
+const NL = LEVELS.length;
+function diff(li) {                                    // what gets harder, and how fast
+  return {
+    conc: Math.min(6, 2 + li * .08),                   // how many are out at once
+    speed: 1 + li * .012,
+    size: 1 + Math.min(.3, li * .005),
+    hp: Math.min(14, 2 + Math.floor(li / 4)),          // hits a sketch takes
+    cling: li < 10 ? 0 : Math.min(.4, (li - 8) * .012),    // the share that follow you about
+    boss: (li + 1) % 5 === 0,                          // every fifth project sends its runner-up
+    bossHp: Math.round(14 + li * 1.6),
+    drop: Math.max(.05, .12 - li * .001),
+    ink: 1 + Math.floor(li / 20)
+  };
+}
+const goalOf = li => clamp(Math.round(3 + li * .3 + Math.sqrt(LEVELS[li].total) * 1.2), 4, 36);   // kills a level asks for: more for a bigger project, and never many
+function buildQueue(pack, li) {                        // a level's worth: different sketches while there are any, then some of them again
+  const n = goalOf(li), pool = pack.marks.slice(), q = [];
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R(0, i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  for (let i = 0; i < n; i++) q.push({ m: pool[i % pool.length], again: i >= pool.length });
+  return q;
+}
+
+/* ---------- the tools, and what is kept between runs ---------- */
+const TOOLS = {                                        // at: how many kills in all before it drops
+  pen: { key: '1', kind: 'gun', name: 'Pen', base: 15, at: 0, lv: ['a fast clean line', 'a faster hand', 'two nibs', 'double weight', 'goes through the first one'] },
+  spray: { key: '2', kind: 'gun', name: 'Spray', base: 20, at: 2, lv: ['a blast of shot at close range', 'more shot', 'a wider blast', 'more shot, further', 'a wall of it'] },
+  ruler: { key: '3', kind: 'gun', name: 'Ruler', base: 30, at: 8, lv: ['a straight edge through everything', 'a quicker draw', 'more weight', 'quicker again', 'the full weight'] },
+  invert: { key: '4', kind: 'heavy', name: 'Invert', base: 40, at: 16, lv: ['a bomb that turns the board inside out', 'a wider blast', 'hits harder, back sooner', 'wider again', 'takes the whole corner'] },
+  zerog: { key: '5', kind: 'heavy', name: 'Zero-G', base: 50, at: 28, lv: ['a well that floats them, then flings them', 'a wider well', 'holds longer, crushes harder', 'wider again', 'a small black hole'] }
+};
+const STAT = {
+  pen: [0, { cd: .1 }, { cd: .08 }, { cd: .08, twin: 1 }, { cd: .07, twin: 1, dmg: 2 }, { cd: .06, twin: 1, dmg: 2, pierce: 1 }],
+  spray: [0, { cd: .42, n: 9, life: .3, cone: .3, kick: 170 }, { cd: .38, n: 12, life: .3, cone: .3, kick: 180 }, { cd: .36, n: 14, life: .32, cone: .38, kick: 190 }, { cd: .32, n: 17, life: .36, cone: .38, kick: 200 }, { cd: .27, n: 22, life: .38, cone: .46, kick: 210 }],
+  ruler: [0, { cd: .55, dmg: 3 }, { cd: .45, dmg: 3 }, { cd: .45, dmg: 5 }, { cd: .34, dmg: 5 }, { cd: .3, dmg: 8 }],
+  invert: [0, { R: 190, dmg: 6, re: 7 }, { R: 230, dmg: 6, re: 7 }, { R: 230, dmg: 10, re: 5.5 }, { R: 280, dmg: 12, re: 5.5 }, { R: 340, dmg: 18, re: 4 }],
+  zerog: [0, { R: 210, T: 2.4, dmg: 3, re: 9 }, { R: 250, T: 2.4, dmg: 3, re: 9 }, { R: 250, T: 3.2, dmg: 6, re: 7.5 }, { R: 300, T: 3.2, dmg: 6, re: 7.5 }, { R: 350, T: 4, dmg: 10, re: 6 }]
+};
+const PERKS = {
+  magnet: { name: 'Magnet', cost: [40, 120, 360], val: [180, 260, 380, 600], lv: ['ink comes to you from further off', 'from further still', 'from most of the board'] },
+  lives: { name: 'Revisions', cost: [150, 600], val: [3, 4, 5], lv: ['start with one more revision', 'and one more'] },
+  mult: { name: 'Retainer', cost: [120, 400, 1200], val: [1, 1.25, 1.5, 2], lv: ['every drop of ink is worth a quarter more', 'worth half as much again', 'worth double'] }
+};
+const MULT = [1, 2, 5, 12, 30], ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'], BAR = ['pen', 'spray', 'ruler', 'invert', 'zerog'];
+const save = (() => {
+  const s = store.get('save', {}) || {}, d = { ink: 0, earned: 0, w: { pen: 1, spray: 0, ruler: 0, invert: 0, zerog: 0 }, perk: { magnet: 0, lives: 0, mult: 0 }, cleared: {}, far: 0, kills: 0, gun: 'pen', heavy: null };
+  return Object.assign(d, s, { w: Object.assign(d.w, s.w), perk: Object.assign(d.perk, s.perk), cleared: Object.assign({}, s.cleared) });
+})();
+const persist = () => store.set('save', save);
+const toolCost = id => !save.w[id] || save.w[id] >= 5 ? null : Math.round(TOOLS[id].base * MULT[save.w[id]] / 5) * 5;   // a tool is found, not bought; ink makes it better
+const killsTo = id => Math.max(1, TOOLS[id].at - save.kills);
+function shopItems() {
+  const out = [];
+  for (const id in TOOLS) { const T = TOOLS[id], lv = save.w[id], cost = toolCost(id); out.push({ id, k: T.key, name: T.name, lv, cost, ds: lv >= 5 ? 'as good as it gets' : lv ? 'next: ' + T.lv[lv] : `${T.lv[0]} · drops in ${killsTo(id)} more ${killsTo(id) === 1 ? 'kill' : 'kills'}` }); }
+  for (const id in PERKS) { const P = PERKS[id], lv = save.perk[id], cost = lv < P.cost.length ? P.cost[lv] : null; out.push({ id, k: '+', name: P.name, lv, cost, ds: cost == null ? 'as good as it gets' : P.lv[lv] }); }
+  return out;
+}
+function nextGoal() {                                  // the cheapest thing not yet bought: always something to be saving for
+  let best = null; for (const it of shopItems()) if (it.cost != null && (!best || it.cost < best.cost)) best = it;
+  return best && { name: best.name + (best.lv ? ' ' + ROMAN[best.lv + 1] : ''), cost: best.cost, ready: save.ink >= best.cost };
+}
+function renderShops() {
+  const html = shopItems().map(it => { const can = it.cost != null && save.ink >= it.cost;
+    return `<li><button type="button" data-buy="${it.id}"${can ? ' class="can"' : ' disabled'}><span class="k">${it.k}</span><span class="w"><span class="nm">${it.name}${it.lv ? '<i>' + ROMAN[it.lv] + '</i>' : ''}</span> <span class="ds">${it.ds}</span></span><span class="pr">${it.cost == null ? (it.lv ? 'max' : 'drop') : fmt(it.cost)}</span></button></li>`; }).join('');
+  document.querySelectorAll('[data-shop]').forEach(el => { el.innerHTML = html; });
+  document.querySelectorAll('.inkn').forEach(el => { el.textContent = fmt(Math.floor(save.ink)) + ' ink'; });
+}
+function buy(id) {
+  const T = TOOLS[id], P = PERKS[id], cost = T ? toolCost(id) : P.cost[save.perk[id]];
+  if (cost == null || save.ink < cost) return;
+  save.ink -= cost;
+  if (T) { if (!save.w[id]++) { if (T.kind === 'gun') save.gun = id; else save.heavy = id; } toast(`${T.name} ${ROMAN[save.w[id]]} · ${T.lv[save.w[id] - 1]}`); }
+  else { save.perk[id]++; if (id === 'lives' && run) run.lives = Math.min(6, run.lives + 1); toast(`${P.name} · ${P.lv[save.perk[id] - 1]}`); }
+  persist(); tune([523, 784, 1047, 1568], 'triangle', .05); renderShops(); hud();
+}
+function pickTool(id) {
+  const T = TOOLS[id];
+  if (!save.w[id]) { toast(`${T.name} drops in ${killsTo(id)} more ${killsTo(id) === 1 ? 'kill' : 'kills'}`); blip(160, .08, 'square', .03); return; }
+  if (T.kind === 'gun') save.gun = id; else save.heavy = id;
+  toast(`${T.name} ${ROMAN[save.w[id]]}`); blip(700, .05, 'triangle', .04);
+}
+function cycle(kind) {
+  const own = BAR.filter(id => TOOLS[id].kind === kind && save.w[id]); if (own.length < 2) return;
+  pickTool(own[(own.indexOf(kind === 'gun' ? save.gun : save.heavy) + 1) % own.length]);
+}
+
+function nextTool() {                                  // the one still to come, and how close it is
+  const id = BAR.find(i => !save.w[i]); if (!id) return null;
+  const T = TOOLS[id], prev = Math.max(0, ...BAR.filter(i => save.w[i]).map(i => TOOLS[i].at));
+  return { id, name: T.name, left: killsTo(id), u: clamp((save.kills - prev) / Math.max(1, T.at - prev), 0, 1) };
+}
+function grant(id) {                                   // a new tool, picked up on the board: it goes straight into your hand
+  const T = TOOLS[id]; if (save.w[id]) return;
+  save.w[id] = 1; if (T.kind === 'gun') save.gun = id; else save.heavy = id;
+  if (run && T.kind === 'heavy') run.ch[id] = 1;
+  persist(); renderShops(); hudDirty = true;
+  banner(`New tool · ${T.name}`, `${T.lv[0]} · ${T.kind === 'gun' ? 'key ' + T.key : 'F or right-click'}`); bannerT = 2.4;
+  tune([523, 659, 784, 1047, 1319], 'triangle', .06); flash = Math.max(flash, .3); shake = Math.min(14, shake + 8);
+  if (ship) { dust(ship.x, ship.y, '#ffffff', 18, 460); dust(ship.x, ship.y, C.accent, 24, 420); rings.push({ x: ship.x, y: ship.y, r0: 20, r1: 190, t: 0, T: .4, col: C.accent }); }
+}
+function dropTool(x, y) {                              // every so many kills the next tool falls out of one, and comes to you
+  const id = BAR.find(i => !save.w[i]); if (!id || save.kills < TOOLS[id].at || picks.some(p => p.type === 'tool')) return;
+  picks.push({ x: clamp(x, 60, W - 60), y: clamp(y, 60, H - 60), vx: 0, vy: 0, type: 'tool', id, t: 1e9, age: 0 });
+  blip(880, .3, 'triangle', .06, 1760);
+}
+
+/* ---------- the pick-ups and the client ---------- */
+const POW = {
+  spread: { name: 'Three options', note: 'spread shot', t: 12, w: 3 },
+  rapid: { name: 'Rush job', note: 'everything fires and recharges faster', t: 10, w: 3 },
+  shield: { name: 'Signed contract', note: 'takes one hit for you', t: 25, w: 2 },
+  slow: { name: 'Deadline moved', note: 'everything else slows down', t: 7, w: 2 },
+  bomb: { name: 'Select all', note: 'X deletes everything on the board', t: 0, w: 2 },
+  life: { name: 'One more revision', note: 'extra life', t: 0, w: .5 }
+};
+const NOTES = ['Can you make the logo bigger?', 'Can we see it in blue?', 'My nephew had a thought.', 'Make it pop.', 'I will know it when I see it.', 'Just one more option.',
+  'Can it feel more premium?', 'We loved the first one. Almost.', 'Let us circle back on this.', 'Can you combine one and three?', 'It needs to be ready by Friday.'];
+const CHAIN = 2.6, LIFE_EVERY = 20000, CHIP = 46; let SHIP = 1.85, NOSE = 30 * SHIP;   // the ship is sized to the screen, in resize()
+
+/* ---------- state ---------- */
+let run = null, L = null, C = null, D = diff(0), state = 'warp', paused = false, awake = false, hi = store.get('hi', 0), sky = null, warp = null;
+let rocks = [], shots = [], bits = [], picks = [], zaps = [], texts = [], motes = [], blasts = [], wells = [], shells = [], beams = [], fliers = [], debris = [], muzz = [], rings = [], foe = null, ship = null;
+let feedT = 0, clearT = 0, wipeT = 0, overAt = 0, shake = 0, flash = 0, time = 0, hudDirty = true, hudBottom = 120, inkSnd = 0, wheelT = 0, hold = 0;
+const keys = {}, aim = { on: false, x: 0, y: 0, down: false, touch: false }, barRects = [];
+const mult = () => Math.min(8, 1 + Math.floor(run.chain / 4));
+const setState = s => { state = s; document.body.dataset.s = s; };
+function chainUp() {                                 // every hit feeds the chain; every fourth raises the multiplier
+  const was = mult(); run.chain++; run.chainT = CHAIN; run.best = Math.max(run.best, run.chain);
+  const now = mult();
+  if (now > was) hudDirty = true;
+  if (now > was && ship) { texts.push({ x: ship.x, y: ship.y - 44, s: '×' + now, t: 1.2, big: true }); blip(440 + now * 110, .12, 'triangle', .05); }
+}
+
+/* ---------- a sketch on the board: flat, big, and coming apart ---------- */
+function bounds(k) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of k.prims) { x0 = Math.min(x0, p.b[0]); y0 = Math.min(y0, p.b[1]); x1 = Math.max(x1, p.b[2]); y1 = Math.max(y1, p.b[3]); }
+  k.x0 = x0; k.y0 = y0; k.x1 = x1; k.y1 = y1; k.cx = (x0 + x1) / 2; k.cy = (y0 + y1) / 2;
+  k.r0 = k.r = Math.max(12, Math.hypot(x1 - x0, y1 - y0) / 2 * k.s); k.ghost = k.prims.every(p => p.ko); k.spr = null;
+}
+function makeRock(inst, prims, s) {
+  const k = { inst, m: inst.m, prims, s, hp: 1, hp0: 1, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, flash: 0, show: 0, age: 0, tA: 0, w1: R(.5, 1.3), w2: R(.5, 1.3), p1: R(0, TAU), p2: R(0, TAU), flung: 0, float: 0, depth: 0 };
+  bounds(k); return k;
+}
+function pose(k) {                                   // flat on the board, turning. Only the runner-up is given a tilt and a thickness
+  const al = k.tA * Math.sin(k.w1 * k.age + k.p1), be = k.tA * Math.sin(k.w2 * k.age + k.p2);
+  const ca = Math.cos(k.a), sa = Math.sin(k.a), cA = Math.cos(al), sA = Math.sin(al), cB = Math.cos(be), sB = Math.sin(be);
+  k.m11 = cB * ca - sB * sA * sa; k.m21 = cB * sa + sB * sA * ca; k.m12 = -cA * sa; k.m22 = cA * ca;
+  k.zx = sB * ca + cB * sA * sa; k.zy = sB * sa - cB * sA * ca;                   // where its depth goes on the screen
+  k.depth = k.tA ? 14 + k.r0 * .1 : 0;
+}
+function sprite(k) {                                 // drawn once: its face, and the same in shadow if it has sides
+  const sc = k.s * DPR, pad = 5 * DPR, w = Math.ceil((k.x1 - k.x0) * sc + pad * 2), h = Math.ceil((k.y1 - k.y0) * sc + pad * 2);
+  const face = document.createElement('canvas'); face.width = w; face.height = h;
+  const c = face.getContext('2d'); c.setTransform(sc, 0, 0, sc, w / 2 - k.cx * sc, h / 2 - k.cy * sc); paint(c, k.prims, k.ghost, DPR / sc);
+  let side = null;
+  if (k.tA) { side = document.createElement('canvas'); side.width = w; side.height = h; const d = side.getContext('2d'); d.drawImage(face, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(6,6,6,.6)'; d.fillRect(0, 0, w, h); }
+  k.spr = { face, side, w: w / DPR, h: h / DPR, dpr: DPR };
+}
+function drawRock(k, sx, sy) {
+  if (!k.spr || k.spr.dpr !== DPR) sprite(k);
+  const S = k.spr, gr = 1 + Math.min(.1, k.flash * .7), hit = k.flash > .07;       // a hit makes it jump, and go white for an instant
+  if (hit && !S.white) S.white = whiten(S.face);
+  if (k.depth > 0 && S.side) {                         // the slab: from its back to its face
+    const n = clamp(Math.round(k.depth / 2.4), 3, 9), ox = k.zx * k.depth, oy = k.zy * k.depth;
+    for (let i = 0; i <= n; i++) {
+      const f = i / n - .5;
+      g.setTransform(DPR * k.m11 * gr, DPR * k.m21 * gr, DPR * k.m12 * gr, DPR * k.m22 * gr, DPR * (k.x + sx + ox * f), DPR * (k.y + sy + oy * f));
+      g.drawImage(i === n ? (hit ? S.white : S.face) : S.side, -S.w / 2, -S.h / 2, S.w, S.h);
+    }
+    return;
+  }
+  g.setTransform(DPR * k.m11 * gr, DPR * k.m21 * gr, DPR * k.m12 * gr, DPR * k.m22 * gr, DPR * (k.x + sx), DPR * (k.y + sy));
+  g.drawImage(hit ? S.white : S.face, -S.w / 2, -S.h / 2, S.w, S.h);
+}
+function touches(k, wx, wy, slack) {                 // is this screen point on the sketch's real geometry?
+  const dx = wx - k.x, dy = wy - k.y;
+  if (dx * dx + dy * dy > (k.r + slack) * (k.r + slack)) return false;
+  const fx = dx - k.zx * k.depth * .5, fy = dy - k.zy * k.depth * .5, det = k.m11 * k.m22 - k.m12 * k.m21, sc = k.s;
+  const lx = (k.m22 * fx - k.m12 * fy) / det / sc + k.cx, ly = (k.m11 * fy - k.m21 * fx) / det / sc + k.cy;
+  probe.lineWidth = Math.max(8, slack * 2) / sc;
+  for (const p of k.prims) {
+    const pa = shape(p);
+    if (probe.isPointInPath(pa, lx, ly, p.r ? 'evenodd' : 'nonzero') || probe.isPointInStroke(pa, lx, ly)) return true;
+  }
+  return false;
+}
+function chunk(k, prims, push, life) {               // some of a sketch's own shapes, leaving it. Nothing to chase: it is seen, and then it is gone
+  const c = makeRock(k.inst, prims, k.s), ox = (c.cx - k.cx) * k.s, oy = (c.cy - k.cy) * k.s, wx = k.m11 * ox + k.m12 * oy, wy = k.m21 * ox + k.m22 * oy;
+  const a = Math.hypot(wx, wy) > 2 ? Math.atan2(wy, wx) + R(-.5, .5) : R(0, TAU);
+  c.x = k.x + wx; c.y = k.y + wy; c.a = k.a; c.va = R(-5, 5); c.vx = k.vx + Math.cos(a) * push; c.vy = k.vy + Math.sin(a) * push; c.t = c.T = life; pose(c); debris.push(c);
+}
+function shed(k, ix, iy, n) {                        // a hit takes shapes off the side it landed on
+  const ps = k.prims; n = Math.min(n, ps.length - 1); if (n < 1) return;
+  const d = Math.hypot(ix, iy), t = R(0, TAU), ca = Math.cos(k.a), sa = Math.sin(k.a), lx = d < 1e-3 ? Math.cos(t) : (ca * ix + sa * iy) / d, ly = d < 1e-3 ? Math.sin(t) : (ca * iy - sa * ix) / d;
+  const pr = p => (p.b[0] + p.b[2]) / 2 * lx + (p.b[1] + p.b[3]) / 2 * ly, idx = ps.map((_, i) => i).sort((i, j) => pr(ps[i]) - pr(ps[j]) || i - j), off = new Set(idx.slice(0, n));
+  chunk(k, ps.filter((_, i) => off.has(i)), R(170, 320), R(.7, 1.1));
+  const ocx = k.cx, ocy = k.cy; k.prims = ps.filter((_, i) => !off.has(i)); bounds(k);
+  const ox = (k.cx - ocx) * k.s, oy = (k.cy - ocy) * k.s; k.x += k.m11 * ox + k.m12 * oy; k.y += k.m21 * ox + k.m22 * oy;      // what is left stays where it was
+}
+function burst(k) {                                  // the end of one: along its own shapes if it has them, in wedges if it is all one piece
+  const ps = k.prims;
+  if (ps.length >= 2) {
+    const cs = ps.map(p => [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2]);
+    let mx = 0, my = 0; for (const c of cs) { mx += c[0]; my += c[1]; } mx /= cs.length; my /= cs.length;
+    let xx = 0, yy = 0, xy = 0; for (const c of cs) { const a = c[0] - mx, b = c[1] - my; xx += a * a; yy += b * b; xy += a * b; }
+    const th = .5 * Math.atan2(2 * xy, xx - yy), ax = Math.cos(th), ay = Math.sin(th);
+    const idx = ps.map((_, i) => i).sort((i, j) => (cs[i][0] * ax + cs[i][1] * ay) - (cs[j][0] * ax + cs[j][1] * ay) || i - j), n = Math.min(k.boss ? 5 : 3, ps.length);
+    for (let q = 0; q < n; q++) { const part = idx.slice(Math.round(q * idx.length / n), Math.round((q + 1) * idx.length / n)).sort((a, b) => a - b).map(i => ps[i]); if (part.length) chunk(k, part, R(200, 400), R(.8, 1.3)); }
+    return;
+  }
+  if (!k.spr || k.spr.dpr !== DPR) sprite(k);
+  const w = k.boss ? 7 : 4, o = R(0, TAU);
+  for (let i = 0; i < w; i++) {
+    const a0 = o + i * TAU / w, a1 = a0 + TAU / w, mid = (a0 + a1) / 2 + k.a, v = R(180, 380), life = R(.8, 1.2);
+    debris.push({ wedge: [a0, a1], spr: k.spr, R: k.r * 1.2, x: k.x, y: k.y, a: k.a, va: R(-4, 4), vx: k.vx + Math.cos(mid) * v, vy: k.vy + Math.sin(mid) * v, t: life, T: life });
+  }
+}
+function spark(x, y, vx, vy, n) {                    // what flies back off a hit, towards whoever made it
+  const a0 = Math.atan2(-vy, -vx);
+  for (let i = 0; i < n; i++) { const a = a0 + R(-.9, .9), v = R(160, 520); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: R(.12, .3), col: '#ffffff', z: R(3, 8) }); }
+}
+function whiten(src) {                                // the same sprite, all white: what a sketch is for the instant it is hit
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const d = c.getContext('2d');
+  d.drawImage(src, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = '#ffffff'; d.fillRect(0, 0, c.width, c.height); return c;
+}
+function dust(x, y, col, n, sp) {
+  for (let i = 0; i < n; i++) { const a = R(0, TAU), v = R(.2, 1) * (sp || 150); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: R(.35, .9), col, z: R(4, 11) }); }
+}
+function colourOf(k) { for (const p of k.prims) { if (p.ko) continue; if (typeof p.f === 'string') return p.f; if (p.f && p.f.g) return p.f.g[4][0][1]; if (p.s) return p.s[0]; } return FG; }
+
+/* ---------- score, and ink ---------- */
+function gain(p, x, y, show) {
+  const v = p * mult(); run.score += v; hudDirty = true;
+  if (show) texts.push({ x, y, s: '+' + fmt(v), t: 1.15, big: p >= 500 });
+  while (run.score >= run.nextLife) {
+    run.nextLife += LIFE_EVERY;
+    if (run.lives < 6) { run.lives++; toast('Extra revision for ' + fmt(run.nextLife - LIFE_EVERY) + ' points'); tune([523, 659, 784, 1047], 'triangle', .05); }
+  }
+}
+function earn(v) {
+  const was = Math.floor(save.ink); save.ink += v; save.earned += v; if (L) L.ink += v;
+  if (Math.floor(save.ink) !== was) hudDirty = true;
+}
+function dropInk(x, y, n, col) {                     // what a dead darling leaves: come and get it
+  const v = D.ink * PERKS.mult.val[save.perk.mult];
+  for (let i = 0; i < n; i++) {
+    if (motes.length > 420) { earn(v); continue; }
+    const a = R(0, TAU), sp = R(40, 190); motes.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: R(8, 11), col, v });
+  }
+}
+function removeRock(k, scored) {                     // one more for the pile
+  k.dead = true; if (!L) return;
+  const I = k.inst; L.live--; L.done++; run.killed++; save.kills++; shake = Math.min(14, shake + 7); blip(140, .35, 'sawtooth', .07, 40); hold = Math.max(hold, I.boss ? .18 : .06);      // the board catches its breath on a kill
+  const f = L.pack.files[k.m.f] || { stem: '' }, twice = L.seen.has(k.m); L.seen.add(k.m); if (twice) L.again++; else L.dead.push(k.m);
+  if (scored) gain(I.boss ? 2000 : 100, k.x, k.y, true);
+  toast(I.boss ? `The runner-up is gone · No. ${pad3(k.m.n)} · ${f.stem}` : `No. ${pad3(k.m.n)} killed${twice ? ' again' : ''} · ${f.stem}${k.m.p ? ' p.' + k.m.p : ''}${f.date ? ' · ' + f.date : ''}`);
+  dropInk(k.x, k.y, I.boss ? 24 : 3, I.col);
+  fliers.push({ m: k.m, col: I.col, x: k.x, y: k.y, t: 0, s0: Math.min(170, k.r * 1.4) });
+  if (I.boss) { drop(k.x, k.y); tune([392, 523, 659, 784], 'square', .05); }
+  else if (scored && Math.random() < D.drop) drop(k.x, k.y);
+  dropTool(k.x, k.y);
+  hudDirty = true;
+}
+function strike(k, ix, iy, dmg, kb) {                // true if that was the end of it
+  if (k.dead) return false;
+  dmg = dmg || 1; chainUp();
+  const col = colourOf(k), d = Math.hypot(ix, iy);
+  if (!k.boss && d > 1) { k.vx += ix / d * (kb || 16); k.vy += iy / d * (kb || 16); }             // it is knocked back
+  if (k.hp > dmg) {                                 // a piece comes off, and the rest carries on
+    const was = k.hp; k.hp -= dmg; k.flash = .14; k.show = 1.4;
+    shed(k, ix, iy, Math.round(k.prims.length * dmg / was));
+    dust(k.x + R(-.3, .3) * k.r, k.y + R(-.3, .3) * k.r, col, 4, 260); gain(10, k.x, k.y, false); blip(260, .05, 'square', .035, 200);
+    return false;
+  }
+  burst(k); dust(k.x, k.y, col, 14, 420); dust(k.x, k.y, '#ffffff', 10, 540); rings.push({ x: k.x, y: k.y, r0: k.r * .3, r1: k.r * 1.3, t: 0, T: .28, col: '#ffffff' }); gain(50, k.x, k.y, false); blip(220, .12, 'triangle', .06, 90);
+  removeRock(k, true);
+  return true;
+}
+function nuke(k, dmg, ix, iy, seen) {                // one blow, once
+  if (k.dead || dmg <= 0) return;
+  seen.add(k); strike(k, ix, iy, dmg);
+}
+
+/* ---------- pick-ups ---------- */
+function drop(x, y, type) {
+  if (!type) {
+    const pool = Object.keys(POW).filter(t => !(t === 'life' && run.lives >= 4) && !(t === 'bomb' && run.bombs >= 3));
+    let w = pool.reduce((s, t) => s + POW[t].w, 0) * Math.random();
+    for (const t of pool) { if ((w -= POW[t].w) <= 0) { type = t; break; } }
+    type = type || 'spread';
+  }
+  picks.push({ x: clamp(x, 30, W - 30), y: clamp(y, 30, H - 30), vx: R(-22, 22), vy: R(-22, 22), type, t: 10 });
+}
+function collect(p) {
+  if (p.type === 'tool') return grant(p.id);
+  const d = POW[p.type]; tune([660, 880, 1320], 'triangle', .05); toast(d.name + ': ' + d.note);
+  if (p.type === 'bomb') run.bombs = Math.min(3, run.bombs + 1);
+  else if (p.type === 'life') run.lives = Math.min(6, run.lives + 1);
+  else run.fx[p.type] = d.t;
+  gain(25, p.x, p.y, false); hudDirty = true;
+}
+function useBomb() {
+  if (state !== 'play' || paused || !ship || ship.dead > 0 || run.bombs <= 0) return;
+  run.bombs--; flash = 1; shake = 16; blip(70, .7, 'sawtooth', .1, 28); toast('Select all · delete');
+  const seen = new Set();
+  for (const k of rocks.slice()) { if (!k.dead && !seen.has(k)) nuke(k, k.boss ? 10 : 99, 0, 0, seen); }
+  zaps = []; if (foe) killFoe(false);
+  hudDirty = true;
+}
+function jump() {                                    // the classic panic button
+  if (state !== 'play' || paused || !ship || ship.dead > 0 || run.jumpT > 0) return;
+  dust(ship.x, ship.y, C.accent, 10, 160); ship.x = R(60, W - 60); ship.y = R(60, H - 60); ship.vx = ship.vy = 0; ship.safe = Math.max(ship.safe, .7); run.jumpT = 4;
+  dust(ship.x, ship.y, C.accent, 10, 160); blip(1200, .18, 'sine', .05, 300);
+}
+
+/* ---------- the tools at work ---------- */
+function shoot(a, off, sp, life, o) {
+  const c = Math.cos(a), s = Math.sin(a), n = NOSE + 4;
+  shots.push(Object.assign({ x: ship.x + c * n - s * off, y: ship.y + s * n + c * off, vx: ship.vx * .3 + c * sp, vy: ship.vy * .3 + s * sp, t: life, dmg: 1, p: 0, w: 5, last: null }, o));
+}
+function fireGun() {
+  const id = save.gun, st = STAT[id][save.w[id]], rapid = run.fx.rapid > 0, wide = run.fx.spread > 0;
+  ship.cool = st.cd * (rapid ? .5 : 1);
+  if (id === 'pen') {
+    blip(880, .05, 'square', .02, 440); muzz.push({ t: 0, T: .05, len: 38, cone: .55 });
+    (wide ? [-.2, 0, .2] : [0]).forEach((da, i) => { for (const off of (st.twin ? [-9, 9] : [0])) shoot(ship.a + da, off, 1150, .6, { dmg: st.dmg || 1, p: st.pierce || 0, w: st.dmg ? 7 : 5 }); });
+  } else if (id === 'spray') {
+    const n = Math.round(st.n * (wide ? 1.5 : 1)), cone = st.cone * (wide ? 1.4 : 1);      // a wall of shot across the whole cone, a kick that throws the ship back, and nothing much past arm's length
+    for (let i = 0; i < n; i++) shoot(ship.a + cone * ((i + .5) / n * 2 - 1) + R(-.05, .05), R(-5, 5), R(1250, 1750), st.life * R(.75, 1), { w: R(8, 13), spray: true, kb: 34, col: i % 3 ? null : C.accent });
+    ship.vx -= Math.cos(ship.a) * st.kick; ship.vy -= Math.sin(ship.a) * st.kick;
+    muzz.push({ t: 0, T: .11, len: 200, cone: cone * 1.2 }); shake = Math.min(13, shake + 6); flash = Math.max(flash, .07);
+    blip(150, .24, 'sawtooth', .1, 34); blip(70, .32, 'square', .07, 28); blip(2400, .05, 'square', .03, 300); blip(700, .04, 'square', .03, 500, st.cd * .55);
+  } else {
+    blip(1500, .16, 'sine', .05, 500); muzz.push({ t: 0, T: .12, len: 70, cone: .8 }); shake = Math.min(10, shake + 4);
+    ship.vx -= Math.cos(ship.a) * 70; ship.vy -= Math.sin(ship.a) * 70;
+    for (const da of (wide ? [-.16, 0, .16] : [0])) rule(ship.a + da, st.dmg);
+  }
+}
+function rule(a, dmg) {                               // a straight edge, drawn through whatever is in the way
+  const c = Math.cos(a), s = Math.sin(a), x0 = ship.x + c * NOSE, y0 = ship.y + s * NOSE, seen = new Set(); let d = 0, hitFoe = false;
+  for (; d < 3000; d += 8) {
+    const px = x0 + c * d, py = y0 + s * d;
+    if (px < -30 || px > W + 30 || py < -30 || py > H + 30) break;
+    if (foe && !hitFoe && Math.hypot(px - foe.x, py - foe.y) < 30) { hitFoe = true; hitClient(dmg); }
+    for (const k of rocks.slice()) if (!k.dead && !seen.has(k) && touches(k, px, py, 6)) { seen.add(k); strike(k, c * 400, s * 400, dmg); }
+  }
+  beams.push({ x: x0, y: y0, c, s, d, t: .22 });
+}
+function fireHeavy() {
+  if (state !== 'play' || paused || !ship || ship.dead > 0) return;
+  const id = save.heavy;
+  if (!id || !save.w[id]) return useBomb();          // nothing heavy in the box yet
+  if (run.ch[id] < 1) { blip(140, .08, 'square', .03); return; }
+  run.ch[id] = 0;
+  let tx = ship.x + Math.cos(ship.a) * 300, ty = ship.y + Math.sin(ship.a) * 300;
+  if (aim.on) { tx = aim.x; ty = aim.y; if (Math.hypot(tx - ship.x, ty - ship.y) < 90) { tx = ship.x + Math.cos(ship.a) * 90; ty = ship.y + Math.sin(ship.a) * 90; } }
+  const a = Math.atan2(ty - ship.y, tx - ship.x);
+  shells.push({ kind: id, st: STAT[id][save.w[id]], x: ship.x + Math.cos(a) * NOSE, y: ship.y + Math.sin(a) * NOSE, vx: Math.cos(a) * 760, vy: Math.sin(a) * 760, tx, ty, t: 1.4 });
+  blip(id === 'invert' ? 220 : 520, .3, 'sine', .07, id === 'invert' ? 60 : 1400);
+}
+const blastR = b => b.R * eo(b.t / .22) * (1 + .06 * Math.min(1, b.t / .55));
+function detonate(s) {
+  if (s.kind === 'invert') { blasts.push({ x: s.x, y: s.y, R: s.st.R, dmg: s.st.dmg, t: 0, seen: new Set(), foe: false }); shake = Math.min(18, shake + 12); blip(55, .9, 'sawtooth', .12, 24); blip(900, .5, 'sine', .04, 90); }
+  else { wells.push({ x: s.x, y: s.y, R: s.st.R, T: s.st.T, dmg: s.st.dmg, t: 0, done: false }); blip(180, s.st.T, 'sine', .04, 520); }
+}
+function collapse(w) {                                // the well lets go: what it held is crushed, and what is left is thrown
+  w.done = true; shake = Math.min(16, shake + 9); blip(520, .45, 'sine', .1, 50);
+  const seen = new Set();
+  for (const k of rocks.slice()) { if (k.dead || seen.has(k) || Math.hypot(k.x - w.x, k.y - w.y) > w.R + k.r * .4) continue; nuke(k, w.dmg, 0, 0, seen); }
+  for (const k of rocks) {
+    if (k.dead || k.boss) continue; const dx = k.x - w.x, dy = k.y - w.y, d = Math.hypot(dx, dy) || 1; if (d > w.R * 1.1 + k.r) continue;
+    const v = R(240, 380); k.vx = dx / d * v; k.vy = dy / d * v; k.flung = 1.5; k.va += R(-4, 4);
+  }
+  if (foe && Math.hypot(foe.x - w.x, foe.y - w.y) < w.R) killFoe(true);
+  dust(w.x, w.y, C.accent, 26, 320);
+}
+
+/* ---------- the client drifts through with notes ---------- */
+function spawnFoe() {
+  const li = run.li, left = Math.random() < .5, y0 = R(H * .18, H * .82), sp = 62 + Math.min(80, li * 1.1);
+  foe = { x: left ? -40 : W + 40, y: y0, y0, vx: left ? sp : -sp, t: R(0, 6), hp: 2 + Math.floor(li / 12), cool: 1.3, flash: 0 };
+  let note = NOTES[Math.floor(R(0, NOTES.length))];
+  if (L.phase === 'feed' && L.dead.length && L.back < 2 && Math.random() < .5) {    // and sometimes brings one back
+    const m = L.dead[Math.floor(R(0, L.dead.length))]; L.back++; L.goal++; L.live++; launch({ m, again: true }, false); note = `Can we see No. ${pad3(m.n)} again?`;
+  }
+  toast('The client: “' + note + '”'); blip(660, .5, 'sawtooth', .04, 330);
+}
+function hitClient(dmg) { foe.flash = .12; foe.hp -= dmg || 1; if (foe.hp <= 0) killFoe(true); else blip(500, .06, 'square', .04, 300); }
+function killFoe(byPlayer) {
+  dust(foe.x, foe.y, '#ff3b1f', 22, 240); blip(180, .4, 'sawtooth', .08, 50); shake = Math.min(12, shake + 6);
+  if (byPlayer) { chainUp(); gain(500, foe.x, foe.y, true); drop(foe.x, foe.y); dropInk(foe.x, foe.y, 8, '#ff3b1f'); toast('Client dismissed'); }
+  foe = null; run.clientT = R(18, 30) - Math.min(12, run.li * .16);
+}
+
+/* ---------- levels ---------- */
+function launch(e, boss) {
+  const m = e.m, inst = { m, again: !!e.again, boss }, base = Math.min(W, H);
+  const size = boss ? base * .42 : clamp(base * R(.2, .27) * D.size, 110, 330), k = makeRock(inst, m.k, size / Math.max(m.vb[2], m.vb[3]));
+  inst.col = colourOf(k);
+  for (let t = 0; t < 30; t++) {                    // come in from an edge, away from the ship
+    const s = Math.floor(R(0, 4)); k.x = s === 0 ? -k.r * .6 : s === 1 ? W + k.r * .6 : R(0, W); k.y = s === 2 ? -k.r * .6 : s === 3 ? H + k.r * .6 : R(0, H);
+    if (!ship || Math.hypot(k.x - ship.x, k.y - ship.y) > 300 + k.r) break;
+  }
+  const tx = R(W * .3, W * .7), ty = R(H * .3, H * .7), d = Math.hypot(tx - k.x, ty - k.y) || 1, v = boss ? 30 : Math.min(200, R(60, 100) * D.speed);
+  k.vx = (tx - k.x) / d * v; k.vy = (ty - k.y) / d * v; k.a = boss ? 0 : R(-.4, .4); k.va = boss ? (Math.random() < .5 ? -.08 : .08) : R(-.4, .4);
+  if (boss) { k.boss = true; k.tA = .3; k.hp = k.hp0 = D.bossHp; k.cool = 2.6; }
+  else { k.hp = k.hp0 = D.hp; k.cling = Math.random() < D.cling; }
+  pose(k); rocks.push(k); return k;
+}
+function spawnBoss() {
+  const m = L.boss, k = launch({ m }, true); L.live++; L.phase = 'boss';
+  banner('The runner-up', `No. ${pad3(m.n)} · ${esc((L.pack.files[m.f] || {}).stem || '')} · it almost made it`); blip(110, .9, 'sawtooth', .07, 55); hudDirty = true;
+  return k;
+}
+function ring(k) {                                   // the runner-up answers back
+  const n = Math.min(16, 8 + Math.floor(run.li / 9)), o = R(0, TAU);
+  for (let i = 0; i < n; i++) { const a = o + i * TAU / n; zaps.push({ x: k.x, y: k.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, t: 5 }); }
+  blip(300, .25, 'sawtooth', .04, 120);
+}
+function newShip() { return { x: W / 2, y: H / 2, vx: 0, vy: 0, a: -Math.PI / 2, roll: 0, safe: 1.5, cool: 0, thrust: false, dead: 0 }; }
+function makeSky(camp) {                             // each project has its own part of the galaxy: its stars and its haze
+  const r = rng(hash(camp.key)), stars = [];
+  for (let i = 0; i < 150; i++) stars.push({ x: r(), y: r(), z: r() < .12 ? 2 : 1, a: .2 + r() * .55, p: r() * TAU });
+  return { key: camp.key, stars, accent: camp.accent, neb: [{ x: .2 + r() * .6, y: .2 + r() * .6, r: .34 + r() * .25, a: .13 }, { x: r(), y: r(), r: .22 + r() * .2, a: .08 }] };
+}
+function startRun(from) {
+  from = clamp(from | 0, 0, NL - 1);
+  run = { li: from, from, score: 0, chain: 0, chainT: 0, best: 0, lives: PERKS.lives.val[save.perk.lives], bombs: 1, killed: 0, nextLife: LIFE_EVERY,
+    fx: { spread: 0, rapid: 0, shield: 0, slow: 0 }, ch: { invert: 1, zerog: 1 }, clientT: R(16, 24), lastKiller: null, jumpT: 0, t: 0 };
+  bits = []; texts = []; shake = 0; flash = 0; warp = null; paused = false; delete document.body.dataset.paused;
+  warpTo(from, null);
+}
+function warpTo(li, from) {                          // the jump between projects; the next one's sketches load while it lasts
+  const camp = LEVELS[li], mine = run; run.li = li;
+  rocks = []; shots = []; zaps = []; blasts = []; wells = []; shells = []; beams = []; fliers = []; picks = []; motes = []; debris = []; muzz = []; rings = []; hold = 0; foe = null; L = null; ship = null;
+  for (const id of ['wipe', 'over']) $(id).hidden = true;
+  C = camp; document.documentElement.style.setProperty('--accent', camp.accent);
+  const quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  warp = { t: 0, to: li, from, dur: quick ? .5 : from == null ? 1.1 : 1.6, pack: null, failed: false, quick, old: sky, next: makeSky(camp), roll: 0 };
+  setState('warp');
+  const boss = diff(li).boss && camp.boss, kills = goalOf(li) + (boss ? 1 : 0);
+  banner(`Level ${li + 1} · ${esc(camp.title)}`, `${camp.when ? esc(camp.when) + ' · ' : ''}${kills} to kill${boss ? ', the runner-up among them' : ''}`); bannerT = warp.dur + 1;
+  blip(90, warp.dur, 'sawtooth', .04, 900); blip(60, warp.dur, 'sine', .06, 240);
+  loadPack(camp.key).then(pack => { if (run === mine && warp && warp.to === li) warp.pack = pack; }).catch(() => { if (run === mine && warp && warp.to === li) warp.failed = true; });
+  if (LEVELS[li + 1]) loadPack(LEVELS[li + 1].key).catch(() => {});
+  hud();
+}
+const pileStep = () => clamp(H * .24 / (L.goal + 2), 2.5, 10);
+function arrive() {
+  const li = warp.to, pack = warp.pack, roll = warp.roll; sky = warp.next; warp = null;
+  D = diff(li);
+  const queue = buildQueue(pack, li), boss = (D.boss && pack.boss) || null;
+  L = { pack, queue, qi: 0, boss, phase: 'feed', goal: queue.length + (boss ? 1 : 0), done: 0, live: 0, again: 0, back: 0, seen: new Set(), dead: [], stack: [], ink: 0, deaths: 0, t0: run.t, step: 0 };
+  L.step = pileStep();
+  ship = newShip(); ship.roll = roll; feedT = .3; clearT = 0; flash = 0; shake = 3; paused = false; delete document.body.dataset.paused;
+  run.clientT = Math.max(run.clientT, R(10, 18));
+  skyline(); restack(); setState('play'); tune([392, 523, 784], 'triangle', .05); hud();
+}
+function levelClear() {
+  L.phase = 'clear'; clearT = 1.3; zaps = [];
+  for (const p of picks) if (p.type === 'tool' && p.t > 0) { p.t = 0; grant(p.id); }           // nothing found is left behind
+  const secs = run.t - L.t0, clean = L.deaths === 0, par = 8 + L.goal * 3, bonus = 500 + (clean ? 1000 : 0) + Math.max(0, Math.round((par - secs) * 20));
+  const pay = Math.round((10 + L.goal * 1.2 * D.ink) * (clean ? 1.5 : 1) * PERKS.mult.val[save.perk.mult]);
+  run.score += bonus; L.bonus = bonus; L.pay = pay; L.clean = clean; L.secs = secs; earn(pay); hudDirty = true;
+  banner(`Level ${run.li + 1} complete`, `${esc(C.title)} is done · bonus ${fmt(bonus)} · ${fmt(pay)} ink${clean ? ' · no revisions used' : ''}`); bannerT = 1.5;
+  tune([523, 659, 784, 1047, 1319, 1568], 'triangle', .05); tune([262, 330, 392, 523, 659, 784], 'square', .025);
+  const cols = [...new Set(L.stack.map(e => e.col))].concat([C.accent, FG]);                    // confetti, in the colours of what was killed
+  for (let i = 0; i < 90; i++) { const fromPile = i % 2, a = fromPile ? R(-2.6, -1.2) : R(0, TAU), v = R(200, 700), x = fromPile ? W - 14 - (CHIP + 16) / 2 : ship.x, y = fromPile ? pileBase() - 18 - L.stack.length * L.step : ship.y;
+    bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: R(.9, 2), col: cols[i % cols.length], z: R(6, 14) }); }
+  shake = 8;
+}
+function enterWipe() {                               // the level is put away: its pile is kept, and the toolbox opens
+  const old = save.cleared[C.key] || {}, last = run.li >= NL - 1, next = LEVELS[run.li + 1];
+  save.cleared[C.key] = { n: Math.max(old.n || 0, L.stack.length), cols: [...new Set(L.stack.map(e => e.col))].slice(0, 12), t: Math.round(L.secs) };
+  save.far = Math.max(save.far, Math.min(NL - 1, run.li + 1)); persist();
+  if (run.score > hi) { hi = run.score; store.set('hi', hi); }
+  wipeT = 0; setState('wipe'); blip(200, .5, 'sawtooth', .05, 1200);
+  $('w-k').textContent = `Level ${run.li + 1} of ${NL} complete`;
+  $('w-h').innerHTML = last ? 'The archive<br><em>is empty.</em>' : `${esc(C.title)}<br><em>is done.</em>`;
+  $('w-p').innerHTML = `${L.done} ${L.done === 1 ? 'darling' : 'darlings'} from <b>${esc(C.title)}</b> ${L.done === 1 ? 'is' : 'are'} dead. ${last ? 'There is nothing left to kill.' : 'This is the one that survived.'}`;
+  const mm = Math.floor(L.secs / 60), ss = pad2(Math.floor(L.secs % 60));
+  $('w-stats').innerHTML = [['Killed', fmt(L.stack.length)], ['Time', `${mm}:${ss}`], ['Ink', `<em>+${fmt(L.ink)}</em>`], ['Score', fmt(run.score)]].map(s => `<div><dt>${s[0]}</dt><dd>${s[1]}</dd></div>`).join('');
+  const nx = $('w-next'); if (last) { nx.textContent = 'Start again from level 1'; nx.onclick = () => startRun(0); } else { nx.textContent = `Warp to level ${run.li + 2} · ${next.title}`; nx.onclick = () => warpTo(run.li + 1, run.li); }
+  renderShops(); renderLevels(); hud();
+}
+function topList() { const t = store.get('top2', []); return Array.isArray(t) ? t : []; }
+function topHtml(list, mark) {
+  return list.length ? list.map((e, i) => `<div${i === mark ? ' class="me"' : ''}><span>${i + 1}</span><b>${esc(e.n || '···')}</b><span>${fmt(e.s)}</span><span>level ${e.l}</span></div>`).join('') : '';
+}
+function offerInitials() {                           // a run that makes the table
+  const list = topList(), sc = run.score, lv = run.li + 1, box = $('o-enter'), inp = $('o-name');
+  const makes = sc > 0 && (list.length < 5 || sc > list[list.length - 1].s);
+  box.hidden = !makes; $('o-top').innerHTML = topHtml(list, -1);
+  if (!makes) return;
+  inp.value = store.get('name', ''); setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  const keep = () => {
+    if (box.hidden) return;
+    const n = (inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'AAA', l = topList();
+    const e = { n, s: sc, l: lv }; l.push(e); l.sort((a, b) => b.s - a.s); l.length = Math.min(5, l.length);
+    store.set('top2', l); store.set('name', n); box.hidden = true; $('o-top').innerHTML = topHtml(l, l.indexOf(e)); renderScores(); tune([784, 988, 1175], 'triangle', .05);
+  };
+  $('o-save').onclick = keep; inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); keep(); } };
+}
+function finish() {                                  // out of revisions. The ink and the tools are kept
+  overAt = performance.now(); setState('over'); $('over').hidden = false; foe = null; persist();
+  const best = run.score > hi; if (best) { hi = run.score; store.set('hi', hi); }
+  $('o-h').innerHTML = 'Out of<br><em>revisions.</em>';
+  const f = run.lastKiller && L ? L.pack.files[run.lastKiller.f] : null;
+  $('o-p').textContent = `${run.killed} darlings killed across ${run.li - run.from + 1} ${run.li - run.from ? 'projects' : 'project'}, ending in ${C.title} with ${L.goal - L.done} still alive.` +
+    (run.lastKiller && f ? ` The last one to get you was No. ${pad3(run.lastKiller.n)} from ${f.stem}.` : '') + ' The ink is yours to keep.';
+  $('o-stats').innerHTML = [['Score', `<em>${fmt(run.score)}</em>`], [best ? 'New best' : 'Best', fmt(hi)], ['Level', `${run.li + 1}<span style="opacity:.4;font-size:.6em"> / ${NL}</span>`], ['Killed', fmt(run.killed)], ['Chain', fmt(run.best)]].map(s => `<div><dt>${s[0]}</dt><dd>${s[1]}</dd></div>`).join('');
+  const li = run.li; $('o-again').textContent = `Level ${li + 1} again`; $('o-again').onclick = () => startRun(li); $('o-first').hidden = li === 0;
+  renderShops(); offerInitials(); hud();
+}
+
+/* ---------- the piles: proof of work ---------- */
+function chipOf(m) {                                 // a killed sketch, small, ready to be stacked
+  if (m._chip && m._chipDpr === DPR) return m._chip;
+  const n = Math.round(CHIP * DPR), face = document.createElement('canvas'); face.width = face.height = n;
+  const x = face.getContext('2d'), [vx, vy, vw, vh] = m.vb, s = n * .9 / Math.max(vw, vh);
+  x.setTransform(s, 0, 0, s, n / 2 - (vx + vw / 2) * s, n / 2 - (vy + vh / 2) * s); paint(x, m.k, m.k.every(p => p.ko), 1 / s);
+  const dark = document.createElement('canvas'); dark.width = dark.height = n;
+  const d = dark.getContext('2d'); d.drawImage(face, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(6,6,6,.6)'; d.fillRect(0, 0, n, n);
+  m._chipDpr = DPR; m._dark = dark; return (m._chip = face);
+}
+const stackCv = document.createElement('canvas'), stackG = stackCv.getContext('2d'), skyCv = document.createElement('canvas'), skyG = skyCv.getContext('2d'), stackW = CHIP + 16;
+let stackH = 0, skyW = 0, skyH = 0, skyN = 0, skyKills = 0;
+const pileBase = () => H - 24 - (W < 700 ? 84 : 0);    // on a narrow board the piles stand on the tool bar, not behind it
+function chipDraw(i) {                               // each lies flat on the last, a little askew
+  const e = L.stack[i], face = chipOf(e.m), h = hash(e.m.n + ':' + i), th = ((h % 100) / 100 - .5) * .7, jx = (((h >>> 8) % 100) / 100 - .5) * 7;
+  const x = stackW / 2 + jx, y = stackH - CHIP * .3 - i * L.step, c = Math.cos(th), s = Math.sin(th), q = .42;
+  for (const [img, dy] of [[e.m._dark, 4], [face, 0]]) { stackG.setTransform(DPR * c, DPR * q * s, -DPR * s, DPR * q * c, DPR * x, DPR * (y + dy)); stackG.drawImage(img, -CHIP / 2, -CHIP / 2, CHIP, CHIP); }
+}
+function restack() {
+  stackH = Math.round(H * .3 + CHIP); stackCv.width = stackW * DPR; stackCv.height = stackH * DPR;
+  if (L) for (let i = 0; i < L.stack.length; i++) chipDraw(i);
+}
+function stackPush(m, col) { L.stack.push({ m, col }); chipDraw(L.stack.length - 1); blip(300 + Math.min(900, L.stack.length * 6), .05, 'triangle', .03); }
+function skyline() {                                 // every level already cleared, as a column as tall as its kills
+  const done = LEVELS.filter(c => save.cleared[c.key] && !(L && c === C)), n = done.length;
+  const maxN = Math.max(8, L ? L.goal : 0, ...done.map(c => save.cleared[c.key].n)), room = Math.max(110, W * .2);
+  const cw = clamp(Math.floor(room / Math.max(1, n)) - 3, 5, 18), gap = cw > 7 ? 3 : 1, st = clamp(H * .24 / maxN, 1, 6);
+  skyN = n; skyKills = 0; skyW = Math.max(1, n * (cw + gap)); skyH = Math.round(H * .3);
+  skyCv.width = skyW * DPR; skyCv.height = skyH * DPR; skyG.setTransform(DPR, 0, 0, DPR, 0, 0);
+  done.forEach((c, j) => {
+    const r = save.cleared[c.key], cols = r.cols && r.cols.length ? r.cols : [c.accent], h0 = hash(c.key) % 97; skyKills += r.n;
+    for (let i = 0; i < r.n; i++) { skyG.globalAlpha = i % 2 ? .72 : .95; skyG.fillStyle = cols[(h0 + i * 7) % cols.length]; skyG.fillRect(j * (cw + gap), skyH - (i + 1) * st, cw, Math.max(.8, st - 1)); }
+  });
+  skyG.globalAlpha = 1;
+}
+function drawPiles() {
+  const live = !!L, right = W - 14, base = pileBase();
+  if (skyN) g.drawImage(skyCv, right - (live ? stackW + 4 : 0) - skyW, base - skyH, skyW, skyH);
+  if (live) {
+    g.drawImage(stackCv, right - stackW, base - stackH, stackW, stackH);
+    if (L.stack.length) { g.font = '700 13px ' + SANS; g.textAlign = 'center'; g.fillStyle = FG; g.fillText(String(L.stack.length), right - stackW / 2, base - CHIP * .62 - L.stack.length * L.step); }
+  }
+  const lv = skyN + (live && L.stack.length ? 1 : 0), kills = skyKills + (live ? L.stack.length : 0);
+  if (lv) { g.font = '700 11px ' + SANS; g.textAlign = 'right'; g.fillStyle = 'rgba(242,241,236,.6)'; g.fillText(`PROOF OF WORK · ${lv} ${lv === 1 ? 'LEVEL' : 'LEVELS'} · ${fmt(kills)} KILLED`, right, base + 14); }
+}
+
+/* ---------- the board's lettering ---------- */
+let toastT = 0, bannerT = 0;
+function toast(s) { const t = $('toast'); t.textContent = s; t.style.opacity = 1; toastT = 2; }
+function banner(a, b) { $('banner').innerHTML = `<div class="t">${a}</div><div>${b}</div>`; $('banner').style.opacity = 1; bannerT = 2.8; }
+function hud() {
+  hudDirty = false;
+  const goal = nextGoal(), tool = nextTool(), ink = `<i>●</i> <b>${fmt(Math.floor(save.ink))}</b> ink`, bar = u => `<span class="bar"><span style="width:${Math.round(clamp(u, 0, 1) * 100)}%"></span></span>`;
+  const nxt = goal && goal.ready ? `<br><i>ready</i> · <b>${esc(goal.name)}</b> · press P${bar(1)}`
+    : tool ? `<br>next tool · <b>${tool.name}</b> · ${tool.left} ${tool.left === 1 ? 'kill' : 'kills'}${bar(tool.u)}`
+    : goal ? `<br>next · <b>${esc(goal.name)}</b> · ${fmt(goal.cost)} ink${bar(save.ink / goal.cost)}` : '';
+  if (run && C && L && state !== 'warp') {
+    const m = mult(), segs = Array.from({ length: L.goal }, (_, i) => `<s${i < L.done ? ' class="on"' : ''}></s>`).join('');
+    $('h-tr').innerHTML = `level ${run.li + 1} of ${NL} · <b>${esc(C.title)}</b><div class="n">${m > 1 ? `<i>×${m}</i> ` : ''}${fmt(run.score)}</div><span class="segs">${segs}</span>` +
+      (L.phase === 'boss' ? 'the runner-up · ' : L.phase === 'clear' ? 'cleared · ' : `${L.done} of ${L.goal} killed · `) + ink + nxt;
+    $('h-bl').innerHTML = `<span class="pips">${'<s class="tri"></s>'.repeat(Math.max(0, run.lives))}</span>revisions<br><span class="pips">${'<s class="sq"></s>'.repeat(run.bombs)}</span>select all${run.bombs ? '' : ' · none'}`;
+  } else { $('h-tr').innerHTML = (hi ? `best <b>${fmt(hi)}</b><br>` : '') + ink + nxt; $('h-bl').innerHTML = ''; }
+  hudBottom = $('h-tr').getBoundingClientRect().bottom;
+  $('legend').style.top = Math.round(Math.max(96, hudBottom + 22)) + 'px';
+}
+
+/* ---------- the loop ---------- */
+function wrap(o, r) { if (o.x < -r) o.x += W + 2 * r; else if (o.x > W + r) o.x -= W + 2 * r; if (o.y < -r) o.y += H + 2 * r; else if (o.y > H + r) o.y -= H + 2 * r; }
+function hurt(killer) {                              // the ship was touched; true if it cost a life
+  if (run.fx.shield > 0) {
+    run.fx.shield = 0; ship.safe = 1.2; shake = 8; dust(ship.x, ship.y, '#ffffff', 16, 220); blip(520, .25, 'triangle', .06, 180); toast('The contract took that one'); return false;
+  }
+  if (killer) run.lastKiller = killer;
+  run.lives--; L.deaths++; ship.dead = 1.3; shake = 14; run.chain = 0; run.chainT = 0; run.fx.spread = run.fx.rapid = run.fx.slow = 0;
+  dust(ship.x, ship.y, '#ffffff', 22, 340); dust(ship.x, ship.y, C.accent, 14, 260); rings.push({ x: ship.x, y: ship.y, r0: 10, r1: 150, t: 0, T: .35, col: '#ffffff' }); blip(90, .6, 'sawtooth', .09, 30); hudDirty = true;
+  return true;
+}
+function fade(dt) {
+  for (const c of debris) { c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt; c.vx *= Math.pow(.3, dt); c.vy *= Math.pow(.3, dt); c.t -= dt; if (!c.wedge) pose(c); }
+  debris = debris.filter(c => c.t > 0); if (debris.length > 70) debris.splice(0, debris.length - 70);
+  for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= Math.pow(.2, dt); b.vy *= Math.pow(.2, dt); b.t -= dt; }
+  bits = bits.filter(b => b.t > 0);
+  for (const m of muzz) m.t += dt; muzz = muzz.filter(m => m.t < m.T);
+  for (const r of rings) r.t += dt; rings = rings.filter(r => r.t < r.T);
+  for (const t of texts) { t.y -= 34 * dt; t.t -= dt; }
+  texts = texts.filter(t => t.t > 0);
+}
+function fly(dt) {                                    // the ship answers the controls whether or not the board is running
+  const left = keys.ArrowLeft || keys.a, right = keys.ArrowRight || keys.d; let turn = 0;
+  if (left || right) { aim.on = false; turn = (right ? 1 : -1) * 4.4 * dt; }
+  else if (aim.on) { let d = Math.atan2(aim.y - ship.y, aim.x - ship.x) - ship.a; d = Math.atan2(Math.sin(d), Math.cos(d)); turn = clamp(d, -8 * dt, 8 * dt); }
+  ship.a += turn; ship.roll += dt * 1.1 + turn * 1.4;
+  ship.thrust = !(L && L.phase === 'clear') && !!(keys.ArrowUp || keys.w || (aim.down && aim.touch && Math.hypot(aim.x - ship.x, aim.y - ship.y) > 150));
+  if (ship.thrust) { ship.vx += Math.cos(ship.a) * 460 * dt; ship.vy += Math.sin(ship.a) * 460 * dt; }
+  const drag = Math.pow(.5, dt); ship.vx *= drag; ship.vy *= drag;
+  const sp = Math.hypot(ship.vx, ship.vy); if (sp > 520) { ship.vx *= 520 / sp; ship.vy *= 520 / sp; }
+  ship.x += ship.vx * dt; ship.y += ship.vy * dt; wrap(ship, 30);
+}
+function step(dt) {
+  time += dt; run.t += dt;
+  shake *= Math.pow(.02, dt); flash = Math.max(0, flash - dt * 2.4); inkSnd -= dt;
+  for (const k in run.fx) if (run.fx[k] > 0) run.fx[k] = Math.max(0, run.fx[k] - dt);
+  if (run.chainT > 0 && (run.chainT -= dt) <= 0) { run.chain = 0; hudDirty = true; }
+  run.jumpT = Math.max(0, run.jumpT - dt);
+  for (const id in run.ch) if (save.w[id]) run.ch[id] = Math.min(1, run.ch[id] + dt / STAT[id][save.w[id]].re * (run.fx.rapid > 0 ? 2 : 1));
+  const dw = dt * (run.fx.slow > 0 ? .4 : 1);          // the world's clock; yours keeps its pace
+
+  if (ship.dead > 0) {
+    ship.dead -= dt;
+    if (ship.dead <= 0) { if (run.lives <= 0) return finish(); ship = newShip(); }
+  } else {
+    fly(dt); ship.safe = Math.max(0, ship.safe - dt); ship.cool -= dt;
+    if ((keys[' '] || aim.down) && ship.cool <= 0 && L.phase !== 'clear') fireGun();
+  }
+
+  for (const w of wells) {                             // a well: what drifts in stops, and hangs there, and turns
+    w.t += dt;
+    if (w.t < w.T) {
+      const Rw = w.R * eo(w.t / .35);
+      for (const k of rocks) {
+        if (k.dead || k.boss) continue; const dx = w.x - k.x, dy = w.y - k.y, d = Math.hypot(dx, dy) || 1; if (d > Rw + k.r * .4) continue;
+        const damp = Math.pow(.05, dt), pull = 80 * Math.min(1, d / 60); k.vx = k.vx * damp + (dx / d * pull - dy / d * 50) * dt; k.vy = k.vy * damp + (dy / d * pull + dx / d * 50) * dt; k.va += R(-2, 2) * dt; k.float = .25;
+      }
+      for (const z of zaps) if (Math.hypot(z.x - w.x, z.y - w.y) < Rw) { z.vx *= Math.pow(.02, dt); z.vy *= Math.pow(.02, dt); z.t -= dt * 2.5; }
+      if (Math.random() < dt * 24) { const a = R(0, TAU), d = R(0, Rw); bits.push({ x: w.x + Math.cos(a) * d, y: w.y + Math.sin(a) * d, vx: 0, vy: -R(20, 70), t: R(.5, 1.1), col: C.accent, z: R(4, 8) }); }
+    } else if (!w.done) collapse(w);
+  }
+  wells = wells.filter(w => w.t < w.T + .5);
+
+  for (const k of rocks) {
+    k.age += dw; k.float = Math.max(0, k.float - dt); k.show = Math.max(0, k.show - dt);
+    if (k.boss) {                                      // the runner-up leans towards you and answers back
+      if (ship.dead <= 0) { const dx = ship.x - k.x, dy = ship.y - k.y, d = Math.hypot(dx, dy) || 1; k.vx += dx / d * 16 * dw; k.vy += dy / d * 16 * dw; }
+      const sp = Math.hypot(k.vx, k.vy), cap = 44 + Math.min(40, run.li * .5); if (sp > cap) { k.vx *= cap / sp; k.vy *= cap / sp; }
+      if ((k.cool -= dw) <= 0) { k.cool = Math.max(1.8, 3.6 - run.li * .02); ring(k); }
+    } else {
+      if (k.cling && ship.dead <= 0 && !k.float) {     // some will not leave you alone
+        const dx = ship.x - k.x, dy = ship.y - k.y, d = Math.hypot(dx, dy) || 1; k.vx += dx / d * 26 * dw; k.vy += dy / d * 26 * dw;
+      }
+      if (k.flung > 0) { k.flung -= dt; const dr = Math.pow(.35, dt); k.vx *= dr; k.vy *= dr; }
+      else { const sp = Math.hypot(k.vx, k.vy), cap = 150 * D.speed; if (sp > cap) { const q = Math.pow(.12, dt); k.vx *= q + (1 - q) * cap / sp; k.vy *= q + (1 - q) * cap / sp; } }   // knocked back, it slows again
+      if (Math.abs(k.va) > 1.2) k.va *= Math.pow(.5, dt);
+    }
+    k.x += k.vx * dw; k.y += k.vy * dw; k.a += k.va * dw; k.flash = Math.max(0, k.flash - dt); wrap(k, k.r); pose(k);
+  }
+  for (const k of rocks.slice()) {                     // what a well throws breaks on what it meets
+    if (k.dead || k.flung <= 0) continue;
+    for (const o of rocks) { if (o === k || o.dead || Math.hypot(o.x - k.x, o.y - k.y) > (o.r + k.r) * .6) continue; strike(o, k.vx, k.vy, 2); strike(k, -k.vx, -k.vy, 2); break; }
+  }
+
+  if (foe) {
+    foe.x += foe.vx * dw; foe.t += dw; foe.y = foe.y0 + Math.sin(foe.t * 1.7) * 46; foe.flash = Math.max(0, foe.flash - dt);
+    if ((foe.cool -= dw) <= 0 && ship.dead <= 0) {
+      foe.cool = Math.max(.8, 1.9 - run.li * .015);
+      const a = Math.atan2(ship.y - foe.y, ship.x - foe.x) + R(-1, 1) * Math.max(.06, .34 - run.li * .004);
+      zaps.push({ x: foe.x, y: foe.y, vx: Math.cos(a) * 190, vy: Math.sin(a) * 190, t: 4.5 }); blip(420, .12, 'sawtooth', .03, 210);
+    }
+    if (foe.x < -60 || foe.x > W + 60) { foe = null; run.clientT = R(16, 28) - Math.min(12, run.li * .16); }
+  } else if (L.phase !== 'clear' && run.li >= 2 && (L.done >= 3 || L.phase === 'boss') && (run.clientT -= dt) <= 0) spawnFoe();
+
+  for (const s of shots) {                             // fast enough that each is walked across the frame, not jumped
+    s.t -= dt; if (s.spray) { s.vx *= Math.pow(.3, dt); s.vy *= Math.pow(.3, dt); }
+    const n = Math.max(1, Math.ceil(Math.hypot(s.vx, s.vy) * dt / 16)), h = dt / n;
+    for (let i = 0; i < n && s.t > 0; i++) {
+      s.x += s.vx * h; s.y += s.vy * h;
+      if (foe && Math.hypot(s.x - foe.x, s.y - foe.y) < 30) { s.t = 0; hitClient(s.dmg); break; }
+      for (const k of rocks) if (!k.dead && k !== s.last && touches(k, s.x, s.y, 6)) { spark(s.x, s.y, s.vx, s.vy, s.spray ? 2 : 3); strike(k, s.vx, s.vy, s.dmg, s.kb); if (s.p > 0) { s.p--; s.last = k; } else s.t = 0; break; }
+    }
+    if (!s.spray) wrap(s, 2);
+  }
+  for (const s of shells) {
+    s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt;
+    let go = s.t <= 0 || (s.tx - s.x) * s.vx + (s.ty - s.y) * s.vy <= 0;
+    if (!go && s.kind === 'invert') { if (foe && Math.hypot(s.x - foe.x, s.y - foe.y) < 34) go = true; else for (const k of rocks) if (!k.dead && touches(k, s.x, s.y, 8)) { go = true; break; } }
+    if (go) { s.t = 0; detonate(s); }
+  }
+  shells = shells.filter(s => s.t > 0);
+  for (const b of blasts) {
+    b.t += dt; const r = blastR(b);
+    if (b.t < .6) {
+      for (const k of rocks.slice()) { if (k.dead || b.seen.has(k) || Math.hypot(k.x - b.x, k.y - b.y) > r + k.r * .5) continue; nuke(k, b.dmg, (k.x - b.x) * 3, (k.y - b.y) * 3, b.seen); }
+      for (const z of zaps) if (Math.hypot(z.x - b.x, z.y - b.y) < r) z.t = 0;
+      if (foe && !b.foe && Math.hypot(foe.x - b.x, foe.y - b.y) < r) { b.foe = true; hitClient(b.dmg); }
+    }
+  }
+  blasts = blasts.filter(b => b.t < 1.1);
+  for (const b of beams) b.t -= dt;
+  beams = beams.filter(b => b.t > 0);
+  for (const z of zaps) { z.x += z.vx * dw; z.y += z.vy * dw; z.t -= dw; if (z.x < -20 || z.x > W + 20 || z.y < -20 || z.y > H + 20) z.t = 0; }
+
+  const up = ship.dead <= 0, mag = up ? (L.phase === 'clear' ? 1e5 : PERKS.magnet.val[save.perk.magnet]) : 0;
+  for (const o of motes) {                             // ink: it comes to you once you are close enough
+    o.t -= dt;
+    const dx = ship.x - o.x, dy = ship.y - o.y, d = Math.hypot(dx, dy) || 1;
+    if (up && d < 34) { o.t = 0; earn(o.v); if (inkSnd <= 0) { inkSnd = .05; blip(1250 + Math.random() * 500, .04, 'sine', .025); } continue; }
+    if (d < mag) { const sp = 320 + 620 * (1 - Math.min(1, d / Math.min(mag, 900))), f = Math.min(1, dt * 9); o.vx += (dx / d * sp - o.vx) * f; o.vy += (dy / d * sp - o.vy) * f; if (o.t < 1.5) o.t = 1.5; }
+    else { o.vx *= Math.pow(.2, dt); o.vy *= Math.pow(.2, dt); }
+    o.x += o.vx * dt; o.y += o.vy * dt;
+  }
+  motes = motes.filter(o => o.t > 0);
+
+  if (up) {
+    for (const p of picks) if (p.t > 0 && Math.hypot(p.x - ship.x, p.y - ship.y) < 46) { p.t = 0; collect(p); }
+    if (awake && ship.safe <= 0 && L.phase !== 'clear') {     // the page opens straight into the game: nothing can hurt the ship until someone has touched a control
+      const c = Math.cos(ship.a), s = Math.sin(ship.a), pts = [[0, 0], [NOSE * .7, 0], [-8 * SHIP, 8 * SHIP], [-8 * SHIP, -8 * SHIP]].map(([a, b]) => [ship.x + a * c - b * s, ship.y + a * s + b * c]);
+      let hit = false;
+      for (const k of rocks) if (!k.dead && pts.some(p => touches(k, p[0], p[1], 1))) { hit = true; hurt(k.m); strike(k, ship.vx, ship.vy, 2); break; }
+      if (!hit) for (const z of zaps) if (z.t > 0 && Math.hypot(z.x - ship.x, z.y - ship.y) < 20) { z.t = 0; hit = true; hurt(null); break; }
+      if (!hit && foe && Math.hypot(foe.x - ship.x, foe.y - ship.y) < 50) { hurt(null); killFoe(false); }
+    }
+  }
+  rocks = rocks.filter(k => !k.dead); shots = shots.filter(s => s.t > 0); zaps = zaps.filter(z => z.t > 0);
+  for (const p of picks) {
+    if (p.type === 'tool') {                           // a new tool does not wait to be found
+      p.age += dt;
+      if (p.age > .45 && up) { const dx = ship.x - p.x, dy = ship.y - p.y, d = Math.hypot(dx, dy) || 1, v = Math.min(d / dt, 560); p.x += dx / d * v * dt; p.y += dy / d * v * dt; }
+      continue;
+    }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; if (p.x < 24 || p.x > W - 24) p.vx *= -1; if (p.y < 24 || p.y > H - 24) p.vy *= -1;
+  }
+  picks = picks.filter(p => p.t > 0);
+  for (const f of fliers) if ((f.t += dt / .5) >= 1) stackPush(f.m, f.col);
+  fliers = fliers.filter(f => f.t < 1);
+  fade(dt);
+
+  const lost = ship.dead > 0 && run.lives <= 0;
+  if (L.phase === 'clear') { if ((clearT -= dt) <= 0 && !fliers.length) return enterWipe(); }
+  else if (!lost) {
+    if (L.phase === 'boss') { if (!rocks.length) levelClear(); }
+    else if (L.qi < L.queue.length) {                  // never an empty board: the next one is on its way as the last one goes
+      if (L.live < Math.round(D.conc) && (feedT -= dt) <= 0) { feedT = L.live < 1 ? .12 : R(.35, .7); launch(L.queue[L.qi++], false); L.live++; }
+    }
+    else if (!rocks.length) { if (!L.boss) levelClear(); else if ((feedT -= dt) <= 0) spawnBoss(); }
+  }
+}
+function warping(dt) {
+  warp.t += dt; warp.roll += dt * (1.1 + 8 * Math.sin(Math.PI * clamp(warp.t / warp.dur, 0, 1)) ** 2);
+  if (warp.failed) { toast('Could not load ' + LEVELS[warp.to].title + ' · trying again'); return warpTo(warp.to, warp.from); }
+  if (warp.pack && warp.t >= warp.dur) arrive();
+}
+function tick(dt) {
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
+  if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = 0;
+  if (state === 'play') { if (!paused) { if (hold > 0) { hold -= dt; step(dt * .1); } else step(dt); } else { time += dt; if (ship && ship.dead <= 0) fly(dt); } }   // paused, the board stops and the ship does not
+  else {
+    time += dt; shake *= Math.pow(.02, dt); flash = Math.max(0, flash - dt * 2.4);
+    if (state === 'warp') warping(dt);
+    else { fade(dt); if (state === 'wipe') { wipeT += dt; if (wipeT > .55 && $('wipe').hidden) { $('wipe').hidden = false; requestAnimationFrame(() => still($('w-ship'), C.ship, .9)); } } }
+  }
+  if (hudDirty) hud();
+}
+
+/* ---------- drawing ---------- */
+function glyph(type, r) {                             // the pick-ups, drawn rather than loaded
+  g.beginPath();
+  if (type === 'spread') { for (const a of [-.5, 0, .5]) { g.moveTo(0, r * .55); g.lineTo(Math.sin(a) * r * 1.1, r * .55 - Math.cos(a) * r * 1.1); } }
+  else if (type === 'rapid') { for (const x of [-.45, .1]) { g.moveTo(x * r, -r * .5); g.lineTo((x + .5) * r, 0); g.lineTo(x * r, r * .5); } }
+  else if (type === 'shield') { g.moveTo(0, -r * .65); g.lineTo(r * .55, -r * .35); g.lineTo(r * .45, r * .3); g.lineTo(0, r * .7); g.lineTo(-r * .45, r * .3); g.lineTo(-r * .55, -r * .35); g.closePath(); }
+  else if (type === 'slow') { g.arc(0, 0, r * .62, 0, TAU); g.moveTo(0, -r * .4); g.lineTo(0, 0); g.lineTo(r * .3, r * .15); }
+  else if (type === 'bomb') { g.setLineDash([r * .28, r * .2]); g.rect(-r * .55, -r * .55, r * 1.1, r * 1.1); }
+  else { g.moveTo(0, -r * .6); g.lineTo(r * .55, r * .5); g.lineTo(-r * .55, r * .5); g.closePath(); }
+  g.stroke(); g.setLineDash([]);
+}
+function toolGlyph(id, r) {                           // and the tools: heavy strokes, square ends
+  g.beginPath();
+  if (id === 'pen') { g.moveTo(-r * .85, r * .85); g.lineTo(r * .25, -r * .25); g.stroke(); g.beginPath(); g.moveTo(r, -r); g.lineTo(-r * .05, -r * .55); g.lineTo(r * .55, r * .05); g.closePath(); g.fill(); return; }
+  if (id === 'spray') { const z = r * .2; for (const [x, y, q] of [[-.85, 0, 1.35], [-.1, -.42, 1.1], [-.1, .42, 1.1], [.62, -.82, 1], [.62, 0, 1], [.62, .82, 1]]) g.rect(x * r - z * q, y * r - z * q, z * q * 2, z * q * 2); g.fill(); return; }
+  if (id === 'ruler') { g.moveTo(-r, r * .4); g.lineTo(r, r * .4); for (let i = -2; i <= 2; i++) { g.moveTo(i * r * .45, r * .4); g.lineTo(i * r * .45, r * .4 - (i % 2 ? r * .4 : r * .85)); } g.stroke(); return; }
+  if (id === 'invert') { g.arc(0, 0, r * .85, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, r * .85, -Math.PI / 2, Math.PI / 2); g.fill(); return; }
+  g.arc(0, 0, r * .9, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, r * .32, 0, TAU); g.fill();
+}
+const FACES = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 3, 2]];
+function prism(x, y, a, sc, roll, alpha) {            // the ship: a shard of glass, seen a little from above, turning on its own axis. Four faces, six edges, and the far ones show through the near ones
+  const cp = Math.cos(.5), sp = Math.sin(.5), ca = Math.cos(a), sa = Math.sin(a), V = [[30, 0, 0]];
+  for (let i = 0; i < 3; i++) { const t = roll + i * TAU / 3; V.push([-15, 19 * Math.cos(t), 19 * Math.sin(t)]); }
+  const P = V.map(([vx, vy, vz]) => { const x1 = vx * cp + vz * sp, z1 = vz * cp - vx * sp; return [x + (x1 * ca - vy * sa) * sc, y + (x1 * sa + vy * ca) * sc, z1 * sc]; });
+  const mid = [0, 1, 2].map(i => (P[0][i] + P[1][i] + P[2][i] + P[3][i]) / 4), faces = [];
+  for (const [i, j, k] of FACES) {
+    const A = P[i], B = P[j], Cc = P[k], u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [Cc[0] - A[0], Cc[1] - A[1], Cc[2] - A[2]];
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const c = [(A[0] + B[0] + Cc[0]) / 3 - mid[0], (A[1] + B[1] + Cc[1]) / 3 - mid[1], (A[2] + B[2] + Cc[2]) / 3 - mid[2]];
+    if (n[0] * c[0] + n[1] * c[1] + n[2] * c[2] < 0) n = [-n[0], -n[1], -n[2]];
+    const len = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / len, n[1] / len, n[2] / len];
+    faces.push({ pts: [A, B, Cc], front: n[2] > 0, lit: clamp(.25 + .75 * Math.max(0, n[0] * -.42 + n[1] * -.56 + n[2] * .72), 0, 1) });
+  }
+  const tri = (f, dx) => { g.moveTo(f.pts[0][0] + dx, f.pts[0][1]); g.lineTo(f.pts[1][0] + dx, f.pts[1][1]); g.lineTo(f.pts[2][0] + dx, f.pts[2][1]); g.closePath(); };
+  const w = Math.max(2.5, 1.9 * sc), o = Math.max(1.2, .8 * sc);
+  g.lineJoin = 'round';
+  for (const f of faces) if (!f.front) { g.beginPath(); tri(f, 0); g.fillStyle = `rgba(6,6,6,${.6 * alpha})`; g.fill(); g.lineWidth = w * .45; g.strokeStyle = `rgba(242,241,236,${.45 * alpha})`; g.stroke(); }
+  for (const f of faces) if (f.front) { g.beginPath(); tri(f, 0); g.fillStyle = `rgba(242,241,236,${(.07 + .72 * f.lit * f.lit) * alpha})`; g.fill(); }       // each face as bright as the light on it
+  g.lineWidth = w;                                    // the edges, and what glass does to an edge: a little red to one side of it, a little blue to the other
+  for (const [dx, col] of [[-o, `rgba(255,45,85,${.9 * alpha})`], [o, `rgba(40,225,255,${.9 * alpha})`], [0, `rgba(255,255,255,${alpha})`]]) { g.strokeStyle = col; g.beginPath(); for (const f of faces) if (f.front) tri(f, dx); g.stroke(); }
+}
+function exhaust(x, y, a, sc, len) {                  // the burn: the colour of wherever this is, and white at the core
+  const c = Math.cos(a), s = Math.sin(a), bx = x - c * 12 * sc, by = y - s * 12 * sc, L1 = (9 + len * R(.75, 1.15)) * sc, w = 8.5 * sc;
+  const tri = (len, half, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(bx - s * half, by + c * half); g.lineTo(bx - c * len, by - s * len); g.lineTo(bx + s * half, by - c * half); g.closePath(); g.fill(); };
+  tri(L1, w, C ? C.accent : FG); tri(L1 * .55, w * .5, '#ffffff');
+}
+function haze(k, a) {                                 // a place's own colour, hanging in it
+  const far = Math.max(W, H);
+  for (const n of k.neb) { const gr = g.createRadialGradient(n.x * W, n.y * H, 0, n.x * W, n.y * H, n.r * far); gr.addColorStop(0, rgba(k.accent, n.a * a)); gr.addColorStop(1, rgba(k.accent, 0)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+}
+function drawSky() {                                  // the haze and the stars of wherever this is; nothing else
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = KYD.space; g.fillRect(0, 0, W, H);
+  if (sky && state !== 'warp') {
+    haze(sky, 1);
+    g.fillStyle = FG; for (const s of sky.stars) { g.globalAlpha = s.a * (.7 + .3 * Math.sin(time * 1.3 + s.p)); g.fillRect(s.x * W, s.y * H, s.z, s.z); }
+    g.globalAlpha = 1;
+  }
+}
+function drawWarp() {                                 // between levels, and flat: the stars of one place are drawn out into lines, and settle as the stars of the next
+  const u = clamp(warp.t / warp.dur, 0, 1), f = u - Math.sin(TAU * u) / TAU, sp = Math.sin(Math.PI * u) ** 2;     // how far along, and how fast: nothing, everything, nothing
+  if (warp.old) haze(warp.old, 1 - u); haze(warp.next, warp.old ? u : Math.min(1, u * 2));
+  const S = warp.old && u < .5 ? warp.old : warp.next, acc = warp.next.accent;                                   // they change over at full speed, when nobody could tell
+  S.stars.forEach((s, i) => {
+    const n = warp.quick ? 1 : 2 + Math.round((s.a - .2) / .55 * 3) + (s.z > 1 ? 2 : 0);                          // the brighter the nearer, and the nearer the faster: each goes a whole number of screens, so it ends where it belongs
+    const len = n * H * sp * .075, w = s.z * (1 + .8 * sp), x = s.x * W + s.z / 2 - w / 2, y = (s.y * H + n * H * f) % H;
+    const al = Math.min(1, s.a * (.7 + .3 * Math.sin(time * 1.3 + s.p)) + sp * .5);
+    for (const yy of [y, y + H]) {
+      g.globalAlpha = al; g.fillStyle = FG; g.fillRect(x, yy - len, w, len + s.z);
+      if (i % 4 === 0 && sp > 0) { g.globalAlpha = al * Math.sqrt(sp); g.fillStyle = acc; g.fillRect(x, yy - len, w, len * .82); }      // some of them in the colour of where this is going, white at the head
+    }
+  });
+  g.globalAlpha = 1;
+  g.setTransform(DPR, 0, 0, DPR, R(-1, 1) * sp * 2.5 * DPR, R(-1, 1) * sp * 2.5 * DPR);
+  exhaust(W / 2, H / 2, -Math.PI / 2, SHIP, 7 + 60 * sp); prism(W / 2, H / 2, -Math.PI / 2, SHIP, warp.roll, 1);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+function drawBar() {                                  // the tools as five big keys: what is in the box, and what is still to come
+  const w = clamp(Math.floor((W - 60) / 5.6), 44, 64), h = w, gap = 8, split = 14, tot = BAR.length * w + (BAR.length - 1) * gap + split, x0 = Math.round((W - tot) / 2), y0 = H - h - 16;
+  barRects.length = 0;
+  BAR.forEach((id, i) => {
+    const x = x0 + i * (w + gap) + (i >= 3 ? split : 0), T = TOOLS[id], lv = save.w[id], on = save.gun === id || save.heavy === id, c = lv && T.kind === 'heavy' ? run.ch[id] : 1;
+    barRects.push({ id, x, y: y0, w, h });
+    g.fillStyle = on ? C.accent : 'rgba(6,6,6,.82)'; g.fillRect(x, y0, w, h);
+    if (c < 1) { g.fillStyle = 'rgba(6,6,6,.82)'; g.fillRect(x, y0, w, h * (1 - c)); }           // a heavy tool fills up again from the bottom
+    g.strokeStyle = lv ? FG : 'rgba(242,241,236,.3)'; g.lineWidth = 3; g.strokeRect(x + 1.5, y0 + 1.5, w - 3, h - 3);
+    const ink = on && c >= 1 ? '#060606' : lv ? FG : 'rgba(242,241,236,.4)';
+    g.save(); g.translate(x + w / 2, y0 + h / 2 + (lv ? 1 : -4)); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 3; g.lineCap = 'butt'; g.lineJoin = 'miter'; toolGlyph(id, w * .22); g.restore();
+    g.font = '700 12px ' + SANS; g.fillStyle = ink; g.textAlign = 'left'; g.fillText(T.key, x + 7, y0 + 17);
+    if (lv) { g.textAlign = 'right'; g.fillText(ROMAN[lv], x + w - 7, y0 + 17); }
+    else { g.textAlign = 'center'; g.font = '700 10px ' + SANS; g.fillText(`IN ${killsTo(id)}`, x + w / 2, y0 + h - 7); }
+  });
+}
+function draw() {
+  drawSky();
+  if (state === 'warp') return drawWarp();
+  const sx = R(-1, 1) * shake, sy = R(-1, 1) * shake, base = () => g.setTransform(DPR, 0, 0, DPR, sx * DPR, sy * DPR);
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); drawPiles();
+  if (!C || !run || !L) return;
+  for (const w of wells) {                                     // the well, under what it holds
+    base(); const u = w.t < w.T ? eo(w.t / .35) : Math.max(0, 1 - (w.t - w.T) / .18), r = w.R * u;
+    g.fillStyle = rgba(C.accent, .13); g.beginPath(); g.arc(w.x, w.y, r, 0, TAU); g.fill();
+    g.strokeStyle = C.accent; g.lineWidth = 3; g.lineCap = 'butt';
+    [1, .62, .28].forEach((q, i) => { g.setLineDash([16, 12]); g.lineDashOffset = time * (i % 2 ? 60 : -60); g.beginPath(); g.arc(w.x, w.y, r * q, 0, TAU); g.stroke(); });
+    g.setLineDash([]);
+    if (w.t >= w.T) { const v = (w.t - w.T) / .5; g.strokeStyle = `rgba(242,241,236,${1 - v})`; g.lineWidth = 8 * (1 - v) + 1; g.beginPath(); g.arc(w.x, w.y, w.R * (.2 + 1.3 * eo(v)), 0, TAU); g.stroke(); }
+  }
+  for (const c of debris) {                                    // what has come off: on its way out
+    g.globalAlpha = Math.min(1, c.t / c.T * 2.4);
+    if (c.wedge) {
+      const S = c.spr, ca = Math.cos(c.a), sa = Math.sin(c.a);
+      g.setTransform(DPR * ca, DPR * sa, -DPR * sa, DPR * ca, DPR * (c.x + sx), DPR * (c.y + sy));
+      g.save(); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, c.R, c.wedge[0], c.wedge[1]); g.closePath(); g.clip(); g.drawImage(S.face, -S.w / 2, -S.h / 2, S.w, S.h); g.restore();
+    } else drawRock(c, sx, sy);
+  }
+  g.globalAlpha = 1;
+  for (const k of rocks) {
+    drawRock(k, sx, sy);
+    if (k.float > 0) { base(); g.strokeStyle = C.accent; g.lineWidth = 3; g.beginPath(); g.arc(k.x, k.y, k.r * .92, 0, TAU); g.stroke(); }
+    if (k.show > 0 && k.hp0 > 1 && !k.boss) {                  // what it has left, for a moment after a hit
+      base(); const n = k.hp0, w = Math.min(14, 110 / n), x0 = k.x - (n * (w + 3) - 3) / 2, y0 = k.y - Math.min(k.r * .7, 90) - 20;
+      for (let i = 0; i < n; i++) { g.fillStyle = i < k.hp ? FG : 'rgba(242,241,236,.25)'; g.fillRect(x0 + i * (w + 3), y0, w, 7); }
+    }
+  }
+  base();
+  for (const p of picks) {
+    g.setTransform(DPR, 0, 0, DPR, (p.x + sx) * DPR, (p.y + sy) * DPR);
+    if (p.type === 'tool') {                                   // a new tool: a crate in the project's colour, with what is in it drawn on the lid
+      const z = 25 + Math.sin(time * 9) * 2.5; g.rotate(Math.sin(time * 3.2) * .22);
+      g.fillStyle = C.accent; g.fillRect(-z, -z, z * 2, z * 2); g.strokeStyle = FG; g.lineWidth = 4; g.strokeRect(-z, -z, z * 2, z * 2);
+      g.strokeStyle = g.fillStyle = '#060606'; g.lineWidth = 4; g.lineCap = 'butt'; g.lineJoin = 'miter'; toolGlyph(p.id, 13);
+      continue;
+    }
+    if (p.t < 3 && Math.floor(p.t * 8) % 2) continue;          // the others blink before they go
+    g.fillStyle = 'rgba(6,6,6,.9)'; g.strokeStyle = C.accent; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 23 + Math.sin(time * 6) * 2, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = FG; g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round'; glyph(p.type, 17);
+  }
+  base();
+  g.strokeStyle = FG; g.lineWidth = 2; g.lineJoin = 'miter';
+  for (const o of motes) {                                     // ink, in the colour of what left it
+    if (o.t < 2 && Math.floor(o.t * 9) % 2) continue;
+    g.fillStyle = o.col; g.beginPath(); g.moveTo(o.x, o.y - 7); g.lineTo(o.x + 7, o.y); g.lineTo(o.x, o.y + 7); g.lineTo(o.x - 7, o.y); g.closePath(); g.fill(); g.stroke();
+  }
+  g.fillStyle = '#ff3b1f'; for (const z of zaps) { g.beginPath(); g.arc(z.x, z.y, 7, 0, TAU); g.fill(); }
+  g.fillStyle = '#ffd9cf'; for (const z of zaps) { g.beginPath(); g.arc(z.x, z.y, 3, 0, TAU); g.fill(); }
+  g.lineCap = 'butt';
+  for (const s of shots) {                                     // short thick bars, and squares of paint
+    const v = Math.hypot(s.vx, s.vy) || 1, tail = s.spray ? s.w + Math.min(34, v * .022) : 22; g.globalAlpha = s.spray ? Math.min(1, s.t * 9) : 1; g.strokeStyle = s.col || FG; g.lineWidth = s.w; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx / v * tail, s.y - s.vy / v * tail); g.stroke();
+  }
+  g.globalAlpha = 1;
+  for (const b of beams) {                                     // the ruler's line, with its marks
+    const u = b.t / .22, ex = b.x + b.c * b.d, ey = b.y + b.s * b.d;
+    g.strokeStyle = `rgba(255,255,255,${u})`; g.lineWidth = 2 + 8 * u; g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(ex, ey); g.stroke();
+    g.strokeStyle = rgba(C.accent, u); g.lineWidth = 3; g.beginPath();
+    for (let d = 0, i = 0; d < b.d; d += 26, i++) { const tl = i % 5 ? 9 : 18; g.moveTo(b.x + b.c * d, b.y + b.s * d); g.lineTo(b.x + b.c * d - b.s * tl, b.y + b.s * d + b.c * tl); }
+    g.stroke();
+  }
+  for (const s of shells) {
+    g.fillStyle = s.kind === 'invert' ? '#fff' : C.accent; g.beginPath(); g.arc(s.x, s.y, 8 + Math.sin(time * 30) * 1.5, 0, TAU); g.fill();
+    g.strokeStyle = FG; g.lineWidth = 3; g.beginPath(); g.arc(s.x, s.y, 15, 0, TAU); g.stroke();
+  }
+  for (const r of rings) { const u = r.t / r.T; g.globalAlpha = 1 - u; g.strokeStyle = r.col; g.lineWidth = 2 + 12 * (1 - u); g.beginPath(); g.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * eo(u), 0, TAU); g.stroke(); }      // a kill opens a ring
+  for (const b of bits) { g.globalAlpha = Math.min(1, b.t * 2.4); g.fillStyle = b.col; g.fillRect(b.x - b.z / 2, b.y - b.z / 2, b.z, b.z); }
+  g.globalAlpha = 1;
+  if (foe) {                                                   // the client: a speech bubble with opinions
+    g.setTransform(DPR * 1.25, 0, 0, DPR * 1.25, (foe.x + sx) * DPR, (foe.y + sy) * DPR);
+    g.fillStyle = foe.flash > 0 ? '#ffffff' : '#ff3b1f'; g.beginPath();
+    g.rect(-27, -19, 54, 32); g.moveTo(-10, 12); g.lineTo(-16, 26); g.lineTo(4, 12); g.fill();
+    g.fillStyle = '#060606'; for (const x of [-12, 0, 12]) g.fillRect(x - 3.5, -6.5, 7, 7);
+  }
+  base();
+  if (ship && ship.dead <= 0 && state === 'play') for (const m of muzz) {              // the blast at the nose: the place's colour, and white inside it
+    const u = m.t / m.T, c = Math.cos(ship.a), s = Math.sin(ship.a), nx = ship.x + c * NOSE * .9, ny = ship.y + s * NOSE * .9, len = m.len * (.6 + .4 * u);
+    const wedge = (half, far, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(nx, ny); g.lineTo(nx + Math.cos(ship.a - half) * far, ny + Math.sin(ship.a - half) * far); g.lineTo(nx + c * far * 1.14, ny + s * far * 1.14); g.lineTo(nx + Math.cos(ship.a + half) * far, ny + Math.sin(ship.a + half) * far); g.closePath(); g.fill(); };
+    g.globalAlpha = 1 - u * u; wedge(m.cone, len, C.accent); wedge(m.cone * .55, len * .8, '#ffffff'); g.globalAlpha = 1;
+  }
+  if (ship && ship.dead <= 0 && state !== 'over' && !(ship.safe > 0 && Math.floor(time * 10) % 2)) {
+    exhaust(ship.x, ship.y, ship.a, SHIP, ship.thrust ? 30 : 7);
+    prism(ship.x, ship.y, ship.a, SHIP, ship.roll, 1);
+    if (run.fx.shield > 0) { g.strokeStyle = C.accent; g.globalAlpha = run.fx.shield < 4 ? .35 + .35 * Math.sin(time * 14) : .85; g.lineWidth = 4; g.beginPath(); g.arc(ship.x, ship.y, NOSE + 16, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+  }
+  for (const f of fliers) {                                    // the newly dead turn over, twice, on their way to the pile: one of the few things here with a back
+    const u = ei(f.t), tx = W - 14 - stackW / 2, ty = pileBase() - CHIP * .3 - L.stack.length * L.step, x = f.x + (tx - f.x) * u, y = f.y + (ty - f.y) * u - Math.sin(f.t * Math.PI) * 80;
+    const face = chipOf(f.m), z = f.s0 + (CHIP - f.s0) * eo(f.t), cs = Math.cos(f.t * TAU * 2), qy = Math.max(.05, Math.abs(cs)) * (1 - .58 * u), th = Math.abs(Math.sin(f.t * TAU * 2)) * z * .1;
+    for (let e = th; e > 0; e -= 2) { g.setTransform(DPR, 0, 0, DPR * qy, (x + sx) * DPR, (y + sy + e) * DPR); g.drawImage(f.m._dark, -z / 2, -z / 2, z, z); }
+    g.setTransform(DPR, 0, 0, DPR * qy, (x + sx) * DPR, (y + sy) * DPR); g.drawImage(cs >= 0 ? face : f.m._dark, -z / 2, -z / 2, z, z);
+  }
+  base();
+  for (const b of blasts) {                                    // the bomb: a disc that turns whatever is under it inside out
+    g.globalCompositeOperation = 'difference'; g.fillStyle = '#fff';
+    if (b.t < .05) { g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillRect(0, 0, W, H); base(); }
+    g.beginPath();
+    if (b.t < .55) g.arc(b.x, b.y, blastR(b), 0, TAU);
+    else { const u = (b.t - .55) / .55, out = b.R * (1.06 + .4 * eo(u)); g.arc(b.x, b.y, out, 0, TAU); g.arc(b.x, b.y, out * Math.min(1, .2 + eo(u)), 0, TAU, true); }
+    g.fill('evenodd'); g.globalCompositeOperation = 'source-over';
+    if (b.t < .55) { g.strokeStyle = 'rgba(6,6,6,.9)'; g.lineWidth = 4; g.beginPath(); g.arc(b.x, b.y, Math.max(0, blastR(b) - 8), 0, TAU); g.stroke(); }
+  }
+  g.textAlign = 'center'; g.fillStyle = FG;
+  for (const t of texts) { g.globalAlpha = Math.min(1, t.t * 1.6); g.font = (t.big ? '700 34px ' : '700 20px ') + SANS; g.fillText(t.s, t.x, t.y); }
+  g.globalAlpha = 1;
+
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);                         // what moves in the lettering is drawn here
+  g.font = '700 12px ' + SANS;
+  let y = H - 92; g.textAlign = 'left';
+  for (const k of ['spread', 'rapid', 'shield', 'slow']) if (run.fx[k] > 0) {
+    g.fillStyle = FG; g.fillText(POW[k].name.toUpperCase(), 20, y);
+    g.fillStyle = 'rgba(242,241,236,.2)'; g.fillRect(20, y + 6, 150, 6); g.fillStyle = C.accent; g.fillRect(20, y + 6, 150 * run.fx[k] / POW[k].t, 6); y -= 32;
+  }
+  const boss = rocks.find(k => k.boss);
+  if (boss) {
+    const hl = $('h-tr').getBoundingClientRect().left, free = hl - headR, bw = Math.min(360, Math.max(140, free - 60)), cx = free > 220 ? headR + free / 2 : W / 2, by = free > 220 ? 28 : 100;
+    g.textAlign = 'center'; g.fillStyle = FG; g.fillText('THE RUNNER-UP', cx, by);
+    g.fillStyle = 'rgba(242,241,236,.2)'; g.fillRect(cx - bw / 2, by + 8, bw, 10); g.fillStyle = '#ff3b1f'; g.fillRect(cx - bw / 2, by + 8, bw * Math.max(0, boss.hp / boss.hp0), 10);
+  }
+  if (state === 'play') drawBar();
+  if (run.fx.slow > 0) { g.fillStyle = 'rgba(80,150,255,.07)'; g.fillRect(0, 0, W, H); }
+  if (flash > 0) { g.fillStyle = `rgba(242,241,236,${flash * .8})`; g.fillRect(0, 0, W, H); }
+  if (state === 'over') { g.fillStyle = 'rgba(6,6,6,.78)'; g.fillRect(0, 0, W, H); drawPiles(); }
+  if (state === 'wipe') {                                       // the wipe: the project's colour crosses the board, and the dark follows it
+    const n = 5, bh = Math.ceil(H / n);
+    for (const pass of [0, 1]) for (let i = 0; i < n; i++) { const u = eo((wipeT - pass * .26 - i * .04) / .34); if (u <= 0) continue; g.fillStyle = pass ? KYD.space : C.accent; g.fillRect(0, i * bh, Math.ceil(W * u), bh + 1); }
+    const a = clamp((wipeT - .6) / .4, 0, 1);
+    if (a > 0) { g.globalAlpha = a; drawPiles(); g.globalAlpha = 1; }
+  }
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000); last = now;
+  tick(dt); draw(); requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function pause(on) {
+  if (state !== 'play') return;
+  paused = on == null ? !paused : on;
+  if (paused) { document.body.dataset.paused = '1'; banner('Paused', 'P to carry on · the toolbox is open · the ship still flies'); bannerT = 1e9; renderShops(); }
+  else { delete document.body.dataset.paused; $('banner').style.opacity = 0; bannerT = 0; if (ship) ship.safe = Math.max(ship.safe, 1); }   // wherever it flew to in the meantime, it gets a second to get clear
+}
+for (const t of ['keydown', 'pointerdown']) addEventListener(t, () => { awake = true; }, true);
+addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = true; keyLit(k, true);
+  if (k === ' ' || (state === 'play' && k.startsWith('Arrow'))) e.preventDefault();
+  if (e.repeat || e.metaKey || e.ctrlKey) return;
+  if (k === 'p' || (k === 'Escape' && state === 'play')) pause();
+  if (k === 'm') { muted = !muted; store.set('mute', muted); toast(muted ? 'Sound off' : 'Sound on'); }
+  if (state === 'play' && !paused) {
+    if (k === 'x' || k === 'b') useBomb();
+    if (k === 'f') fireHeavy();
+    if (k === 'Shift') jump();
+    if (k.length === 1 && k >= '1' && k <= '5') pickTool(BAR[+k - 1]);
+    if (k === 'q') cycle('gun');
+    if (k === 'e') cycle('heavy');
+  }
+  const go = k === 'Enter' || k === ' ';                    // on a card, fire means carry on
+  if (go && state === 'over' && performance.now() - overAt > 900) $('o-again').click();
+  else if (go && state === 'wipe' && wipeT > .9 && !$('wipe').hidden && !$('w-next').hidden) $('w-next').click();
+});
+addEventListener('keyup', e => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = false; keyLit(k, false); });
+const KEYCAP = { mouse: 'mouse', ArrowUp: 'up', w: 'up', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'space', f: 'f', x: 'x', b: 'x', Shift: 'shift', p: 'p' };
+function keyLit(k, on) { const el = KEYCAP[k] && document.querySelector(`#legend [data-k="${KEYCAP[k]}"]`); if (el) el.classList.toggle('on', on); }   // the squares at the side answer the keyboard
+cv.addEventListener('pointermove', e => { aim.on = true; aim.x = e.clientX; aim.y = e.clientY; });
+cv.addEventListener('pointerdown', e => {
+  if (e.button === 2) return;
+  if (state === 'play' && !paused) for (const r of barRects) if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) return pickTool(r.id);
+  aim.on = true; aim.down = true; aim.touch = e.pointerType !== 'mouse'; aim.x = e.clientX; aim.y = e.clientY; cv.setPointerCapture(e.pointerId); keyLit('mouse', true);
+});
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { aim.down = false; keyLit('mouse', false); });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); aim.on = true; aim.x = e.clientX; aim.y = e.clientY; fireHeavy(); });
+cv.addEventListener('wheel', e => { if (state !== 'play' || paused || performance.now() - wheelT < 180) return; wheelT = performance.now(); cycle('gun'); }, { passive: true });
+$('b-bomb').addEventListener('click', useBomb); $('b-heavy').addEventListener('click', fireHeavy);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; aim.down = false; document.querySelectorAll('#legend .on').forEach(el => el.classList.remove('on')); if (state === 'play' && !paused) pause(true); });
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button'); if (!b) return;
+  if (b.dataset.buy) buy(b.dataset.buy);
+  else if (b.dataset.level != null) startRun(+b.dataset.level);
+  b.blur();
+});
+
+/* ---------- the box of text: its own bar, and its index ---------- */
+(function panel() {
+  const root = $('panel'), sc = $('p-scroll'), inner = $('p-in'), bar = $('p-bar'), thumb = $('p-thumb'), links = [...root.querySelectorAll('.sl-nav a')], ids = links.map(a => a.getAttribute('href').slice(1));
+  let max = 0, travel = 0, chosen = null, from = null, fromTop = 0;
+  const mark = id => links.forEach((a, i) => { if (ids[i] === id) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); });
+  function update() {
+    const view = sc.clientHeight, full = sc.scrollHeight; max = Math.max(0, full - view);
+    const length = bar.clientHeight, size = max > 0 ? clamp(Math.round(length * view / full), 16, length) : length; travel = Math.max(0, length - size);
+    const top = clamp(sc.scrollTop, 0, max);
+    thumb.style.height = size + 'px'; thumb.style.transform = `translateY(${max > 0 ? (travel * top / max).toFixed(1) : 0}px)`;
+    root.dataset.scroll = max <= 1 ? 'none' : top <= 1 ? 'start' : top >= max - 1 ? 'end' : 'mid';
+    if (chosen) return;
+    let now = ids[0];                                  // the section being read: the last to have come a third of the way up the box
+    if (max > 1 && top >= max - 1) now = ids[ids.length - 1];
+    else if (top > 1) { const edge = sc.getBoundingClientRect().top + view * .32; for (const id of ids) if ($(id).getBoundingClientRect().top <= edge) now = id; }
+    mark(now);
+  }
+  const release = () => { chosen = null; };
+  links.forEach((a, i) => a.addEventListener('click', e => { e.preventDefault(); chosen = ids[i]; mark(chosen); sc.scrollTo({ top: $(chosen).getBoundingClientRect().top - inner.getBoundingClientRect().top, behavior: 'smooth' }); }));
+  sc.addEventListener('scroll', update, { passive: true });
+  for (const t of ['wheel', 'touchstart']) sc.addEventListener(t, release, { passive: true });
+  bar.addEventListener('pointerdown', e => {
+    if (max <= 0 || e.button !== 0) return; e.preventDefault(); release();
+    if (e.target !== thumb) { const box = bar.getBoundingClientRect(); sc.scrollTop = (travel > 0 ? clamp((e.clientY - box.top - thumb.offsetHeight / 2) / travel, 0, 1) : 0) * max; }
+    from = e.clientY; fromTop = sc.scrollTop; bar.setPointerCapture(e.pointerId); root.dataset.dragging = 'true';
+  });
+  bar.addEventListener('pointermove', e => { if (from !== null && travel > 0) sc.scrollTop = fromTop + (e.clientY - from) / travel * max; });
+  for (const t of ['pointerup', 'pointercancel']) bar.addEventListener(t, () => { from = null; delete root.dataset.dragging; });
+  const ro = new ResizeObserver(update); ro.observe(sc); ro.observe(inner); update();
+})();
+
+/* ---------- the words that are worked out ---------- */
+function renderLevels() {
+  $('p-levels').innerHTML = LEVELS.map((c, i) => `<li class="sl-item"><span class="sl-id">${pad2(i + 1)}</span><p><button type="button" class="lk" data-level="${i}">${esc(c.title)}</button> <small>${c.total + c.boss}${save.cleared[c.key] ? ' · cleared' : i === save.far ? ' · next' : ''}</small></p></li>`).join('');
+}
+function renderScores() { const t = topList(); $('p-top').innerHTML = t.length ? topHtml(t, -1) : '<span>None yet.</span>'; }
+$('o-first').onclick = () => startRun(0); $('p-first').onclick = () => startRun(0);
+(function words() {
+  const all = LEVELS.reduce((s, c) => s + c.total + c.boss, 0), ys = KYD.campaigns.map(c => c.year).filter(Boolean).sort(), d = (KYD.built || '').split('-');
+  $('p-about').textContent = `Every logo that ships leaves a pile of others behind. This is a shooter made of them: ${fmt(all)} sketches from ${NL} projects, ${ys[0]} to ${ys[ys.length - 1]}. Each one is drawn from its own vector paths, hit on its real outline, and breaks along its own shapes.`;
+  if (d.length === 3) $('p-date').textContent = `${+d[2]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d[1] - 1]} ${d[0]}`;
+})();
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  SHIP = clamp(Math.min(W, H) / 400, 1.2, 1.85); NOSE = 30 * SHIP;
+  headR = $('head').getBoundingClientRect().right; if (L) L.step = pileStep();
+  skyline(); restack(); hudDirty = true;
+}
+addEventListener('resize', resize); resize();
+window.__kyd = {                                       // for checking the game from the console
+  startRun, strike, nuke, touches, grant, goalOf, useBomb, drop, spawnFoe, spawnBoss, levelClear, finish, jump, collect, hurt, buy, pickTool, fireHeavy, fireGun, tick, draw, pause, save, persist, LEVELS, diff,
+  get info() { return { state, paused, rocks: rocks.length, shots: shots.length, zaps: zaps.length, picks: picks.length, motes: motes.length, blasts: blasts.length, wells: wells.length, foe: !!foe, debris: debris.length, ink: save.ink, kills: save.kills, gun: save.gun, heavy: save.heavy,
+    run: run && { li: run.li, score: run.score, lives: run.lives, bombs: run.bombs, chain: run.chain, killed: run.killed, fx: run.fx, ch: run.ch },
+    level: L && { phase: L.phase, qi: L.qi, queue: L.queue.length, goal: L.goal, done: L.done, live: L.live, stack: L.stack.length, boss: !!L.boss }, project: C && C.title }; },
+  get rocks() { return rocks; }, get ship() { return ship; }, get run() { return run; }, get L() { return L; }, get picks() { return picks; }, get debris() { return debris; }, get aim() { return aim; }, get keys() { return keys; }, get warp() { return warp; }, get awake() { return awake; }, wake() { awake = true; }
+};
+renderShops(); renderLevels(); renderScores(); skyline(); hud();
+startRun(Math.min(save.far, NL - 1));                 // no title and no button: the page opens on the level you had got to, the first one the first time
+requestAnimationFrame(frame);
+</script>
+<!-- index: every level as a bar, as tall as its project is big, and the few controls. What the top left corner held before the site's own corner took its place -->
+<style>
+#index { position: fixed; z-index: 7; top: 0; left: calc(22.5rem + 28px); right: 316px; font: 700 10px/1 var(--sans, "Helvetica Neue", Helvetica, Arial, sans-serif); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); -webkit-user-select: none; user-select: none; }
+#index .bars { display: flex; align-items: flex-end; gap: 1px; height: 46px; padding-top: 8px; border-bottom: 2px solid var(--fg); cursor: pointer; touch-action: none; }
+#index .bars i { flex: 1 1 0; min-width: 0; background: var(--line); pointer-events: none; }
+#index .bars i.done { background: var(--fg); }
+#index .bars i.here { background: var(--accent); }
+#index .bars.hov i { opacity: .28; } #index .bars.hov i.on { opacity: 1; }
+#index .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding-top: 8px; white-space: nowrap; }
+#index .tip { overflow: hidden; text-overflow: ellipsis; } #index .tip b { color: var(--fg); margin-right: .7em; font-variant-numeric: tabular-nums; }
+#index .ctl { display: flex; gap: 14px; flex: none; }
+#index button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+#index button:hover, #index button:focus-visible { color: var(--fg); outline: none; }
+@media (max-width: 1100px) { #index { right: 20px; } #h-tr { top: 78px !important; } #legend { top: 252px !important; } }
+@media (max-width: 860px) {
+  #index { left: 14px; right: 14px; top: 6px; } #index .bars { height: 32px; padding-top: 4px; } #index .ctl { display: flex; }
+  body:not([data-s="play"]):not([data-s="warp"]) #index, body[data-paused] #index { display: none; }
+}
+</style>
+<nav id="index" aria-label="Levels">
+  <div class="bars"></div>
+  <div class="foot"><span class="tip">Levels</span><span class="ctl"><button type="button" data-do="pause">Pause</button><button type="button" data-do="sound">Sound</button><button type="button" data-do="first">Restart</button></span></div>
+</nav>
+<script>
+(function () {                                           // it asks the game for nothing but its list of levels and its own way of starting one, so it stands the same in every version
+  const nav = document.getElementById('index'), bars = nav.querySelector('.bars'), tip = nav.querySelector('.tip');
+  let all = []; try { all = typeof LEVELS !== 'undefined' ? LEVELS : KYD.campaigns; } catch (e) {}
+  if (!all || !all.length) { nav.hidden = true; return; }
+  const go = i => { try { if (startRun.length > 1) startRun('career', null, i); else startRun(i); } catch (e) {} };
+  const press = k => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: k, bubbles: true })); };
+  const here = () => { try { return run ? run.li : -1; } catch (e) { return -1; } };
+  const done = c => { try { return !!(save.cleared && save.cleared[c.key]); } catch (e) { return false; } };
+  const max = Math.max(1, ...all.map(c => c.total || 1)), p2 = n => String(n).padStart(2, '0');
+  bars.innerHTML = all.map(c => '<i style="height:' + Math.round(12 + 88 * Math.sqrt((c.total || 1) / max)) + '%"></i>').join('');
+  const els = [...bars.children]; let on = -1, was = '';
+  function mark() {
+    const h = here(), sig = h + ':' + on + ':' + all.map(c => done(c) ? 1 : 0).join(''); if (sig === was) return; was = sig;
+    els.forEach((el, i) => { el.className = (i === h ? 'here' : done(all[i]) ? 'done' : '') + (i === on ? ' on' : ''); });
+    bars.classList.toggle('hov', on >= 0); tip.textContent = '';
+    if (on < 0) { tip.textContent = 'Levels'; return; }
+    const b = document.createElement('b'); b.textContent = p2(on + 1); tip.append(b, all[on].title + ' · ' + (all[on].total || 1));
+  }
+  const at = e => { const r = bars.getBoundingClientRect(); return Math.max(0, Math.min(all.length - 1, Math.floor((e.clientX - r.left) / r.width * all.length))); };
+  bars.addEventListener('pointermove', e => { on = at(e); mark(); });
+  bars.addEventListener('pointerdown', e => { on = at(e); mark(); if (e.pointerType !== 'mouse') bars.setPointerCapture(e.pointerId); });
+  bars.addEventListener('pointerup', e => { const i = at(e); if (e.pointerType !== 'mouse') on = -1; go(i); mark(); });
+  for (const t of ['pointerleave', 'pointercancel']) bars.addEventListener(t, () => { on = -1; mark(); });
+  nav.querySelector('.ctl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset.do; if (d === 'first') go(0); else press(d === 'pause' ? 'p' : 'm'); b.blur(); });
+  const corner = document.querySelector('.sl-corner');
+  function place() {                                     // it begins where whatever holds the top left corner ends
+    let r = 0;
+    if (corner && innerWidth > 860 && getComputedStyle(corner).visibility !== 'hidden') for (const el of corner.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width && b.height && b.top < 64 && b.right > r && b.right < innerWidth * .7) r = b.right; }
+    nav.style.left = r ? Math.round(r + 28) + 'px' : '';
+  }
+  addEventListener('resize', place); place(); setTimeout(place, 600);
+  setInterval(mark, 400); mark();
+})();
+</script>
+<!-- /index -->
+</body>
+</html>

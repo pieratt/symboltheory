@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kill Your Darlings</title>
+<style>
+:root { --bg: #060606; --fg: #f2f1ec; --dim: rgba(242, 241, 236, .55); --line: rgba(242, 241, 236, .18); --accent: #0fd4c4; --hot: #ff3b1f;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.mono { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.hud { position: fixed; z-index: 2; pointer-events: none; color: var(--dim); line-height: 1.7; }
+.hud b { color: var(--fg); font-weight: 400; } .hud i { color: var(--accent); font-style: normal; }
+#h-tl { left: 20px; top: 16px; } #h-tr { right: 20px; top: 16px; text-align: right; } #h-bl { left: 20px; bottom: 16px; } #h-br { right: 20px; bottom: 16px; text-align: right; }
+#h-tr .n { font-family: var(--sans); font-size: 44px; font-weight: 700; letter-spacing: -.04em; line-height: .9; color: var(--fg); font-variant-numeric: tabular-nums; text-transform: none; }
+#toast { left: 50%; bottom: 44px; transform: translateX(-50%); text-align: center; white-space: nowrap; opacity: 0; transition: opacity .25s; color: var(--fg); max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+#banner { left: 50%; top: 31%; transform: translate(-50%, -50%); text-align: center; opacity: 0; transition: opacity .4s; width: 92vw; }
+#banner .t { font-family: var(--sans); font-size: clamp(30px, 5vw, 64px); font-weight: 700; letter-spacing: -.04em; text-transform: none; color: var(--fg); line-height: 1; margin-bottom: 8px; }
+body:not([data-s="play"]) #h-br { display: none; }
+#b-bomb { position: fixed; z-index: 3; right: 16px; bottom: 54px; display: none; }
+@media (pointer: coarse) { #b-bomb.on { display: block; } #h-br { display: none; } }
+.screen { position: fixed; inset: 0; z-index: 5; display: grid; justify-items: center; align-items: start; background: rgba(6, 6, 6, .92); padding: max(24px, 6vh) 24px; overflow: auto; }
+.screen[hidden] { display: none; }
+.card { width: min(980px, 100%); display: grid; gap: 22px; }
+h1 { margin: 0; font-size: clamp(44px, 9vw, 120px); line-height: .86; letter-spacing: -.05em; font-weight: 700; }
+h1 em { font-style: normal; color: var(--accent); }
+h2 { margin: 10px 0 0; font-weight: 400; color: var(--dim); }
+.lede { margin: 0; color: var(--dim); font-size: 16px; line-height: 1.5; max-width: 58ch; }
+.lede b { color: var(--fg); font-weight: 400; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 8px; }
+.pick { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; padding: 9px 10px; border: 1px solid var(--line); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.pick:hover, .pick:focus-visible { border-color: var(--fg); background: rgba(242, 241, 236, .06); outline: none; }
+.pick canvas { width: 44px; height: 44px; display: block; }
+.pick .nm { font-size: 13px; font-weight: 700; letter-spacing: -.01em; line-height: 1.12; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pick .sub { color: var(--dim); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
+.keys { color: var(--dim); line-height: 2.1; }
+kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; color: var(--fg); }
+.btn { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; border: 1px solid var(--line); padding: 10px 14px; border-radius: 999px; color: var(--fg); background: none; cursor: pointer; }
+.btn:hover, .btn:focus-visible { background: var(--fg); color: #000; outline: none; }
+.btn.go { background: var(--accent); border-color: var(--accent); color: #000; padding: 14px 22px; font-size: 13px; }
+.btn.go:hover, .btn.go:focus-visible { background: var(--fg); border-color: var(--fg); }
+.row { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; }
+.dim { color: var(--dim); }
+.powers { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 18px; color: var(--dim); line-height: 1.6; }
+.powers b { color: var(--fg); font-weight: 400; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; margin: 0; }
+.stats div { border-top: 1px solid var(--line); padding-top: 10px; }
+.stats dt { color: var(--dim); } .stats dd { margin: 4px 0 0; font-size: 30px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stats dd em { font-style: normal; color: var(--accent); }
+#o-ship { width: 150px; height: 150px; display: block; }
+.top { display: grid; gap: 4px; color: var(--dim); max-width: 420px; }
+.top div { display: grid; grid-template-columns: 26px 54px minmax(0, 1fr) auto; gap: 10px; }
+.top div b { color: var(--fg); font-weight: 400; } .top div.me { color: var(--accent); } .top div.me b { color: var(--accent); }
+#o-name { font-family: var(--mono); font-size: 13px; letter-spacing: .3em; text-transform: uppercase; width: 92px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--fg); text-align: center; }
+#o-name:focus { outline: none; border-color: var(--fg); }
+@media (max-width: 640px) { #h-tr .n { font-size: 30px; } .hud { font-size: 9px; } }
+</style>
+<style>/* Framed as a sketch: the corner is the viewer's, not the fossil's. */ .sl-corner{visibility:hidden!important;pointer-events:none!important}</style>
+</head>
+<body data-s="title">
+<canvas id="c"></canvas>
+<div class="hud mono" id="h-tl"></div>
+<div class="hud mono" id="h-tr"></div>
+<div class="hud mono" id="h-bl"></div>
+<div class="hud mono" id="h-br"><kbd>X</kbd> delete all · <kbd>shift</kbd> jump · <kbd>P</kbd> pause · <kbd>M</kbd> sound</div>
+<div class="hud mono" id="toast"></div>
+<div class="hud mono" id="banner"></div>
+<button class="btn" id="b-bomb" type="button">Delete all</button>
+
+<div class="screen" id="title">
+  <div class="card">
+    <h1>Kill your<br><em>darlings.</em></h1>
+    <p class="lede">A shooter made of the logos that did not make it. Every rock is a real sketch, hit-tested on its real outline, and it breaks along its own paths. You fly the one that survived.</p>
+    <div class="row">
+      <button class="btn go" id="t-play" type="button">Play the archive</button>
+      <button class="btn" id="t-cont" type="button" hidden></button>
+      <span class="mono dim" id="t-hi"></span>
+    </div>
+    <div class="mono dim" id="t-sub"></div>
+    <div class="keys mono"><kbd>←</kbd><kbd>→</kbd> or mouse to aim · <kbd>↑</kbd> thrust · <kbd>space</kbd> or click to fire · <kbd>X</kbd> or right-click to delete everything · <kbd>shift</kbd> jump · <kbd>P</kbd> pause</div>
+    <div class="powers mono" id="t-pow"></div>
+    <div id="t-topwrap" hidden><h2 class="mono" style="margin-bottom:10px">High scores · the archive</h2><div class="top mono" id="t-top"></div></div>
+    <h2 class="mono">Or take on one project</h2>
+    <div class="picks" id="picks"></div>
+  </div>
+</div>
+<div class="screen" id="over" hidden>
+  <div class="card">
+    <h1 id="o-h"></h1>
+    <p class="lede" id="o-p"></p>
+    <dl class="stats mono" id="o-stats"></dl>
+    <canvas id="o-ship"></canvas>
+    <div class="row" id="o-enter" hidden><span class="mono dim">A high score. Your initials</span><input id="o-name" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Your initials"><button class="btn" id="o-save" type="button">Save</button></div>
+    <div class="top mono" id="o-top"></div>
+    <div class="row"><button class="btn go" id="o-again" type="button">Play again</button><button class="btn" id="o-cont" type="button" hidden></button><button class="btn" id="o-menu" type="button">Menu</button></div>
+  </div>
+</div>
+
+<script src="/kill-your-darlings/darlings.js?v=1796019593"></script>
+<script>
+const KYD = window.KYD, $ = id => document.getElementById(id);
+const cv = $('c'), g = cv.getContext('2d'), probe = document.createElement('canvas').getContext('2d');
+const pad3 = n => String(n).padStart(3, '0'), R = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2, fmt = n => Math.round(n).toLocaleString('en-US');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('kyd.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('kyd.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; }
+addEventListener('resize', resize); resize();
+
+/* ---------- drawing a sketch, or any part of one ---------- */
+function shape(p) { return p._p || (p._p = new Path2D(p.d)); }
+function fillOf(c, p) {
+  if (typeof p.f === 'string') return p.f;
+  if (!p._g) { const [x1, y1, x2, y2, st] = p.f.g; p._g = c.createLinearGradient(x1, y1, x2, y2); for (const [o, col] of st) p._g.addColorStop(o, col); }
+  return p._g;
+}
+function paint(c, prims, ghost, px) {          // px: one screen pixel in the sketch's own units
+  for (const p of prims) {
+    const pa = shape(p);
+    if (ghost) { c.strokeStyle = 'rgba(242,241,236,.85)'; c.lineWidth = 1.4 * px; c.stroke(pa); continue; }
+    if (p.c) { c.save(); for (const grp of p.c) { if (!grp._p) { grp._p = new Path2D(); for (const q of grp) grp._p.addPath(new Path2D(q.d)); } c.clip(grp._p, grp[0].r ? 'evenodd' : 'nonzero'); } }
+    if (p.o != null) c.globalAlpha = p.o;
+    if (p.f) { c.fillStyle = fillOf(c, p); c.fill(pa, p.r ? 'evenodd' : 'nonzero'); }
+    if (p.s) { c.strokeStyle = p.s[0]; c.lineWidth = p.s[1]; c.lineJoin = p.j || 'miter'; c.stroke(pa); }
+    c.globalAlpha = 1;
+    if (p.c) c.restore();
+  }
+}
+function still(c, m, size) {                     // a sketch centred in a small canvas (menus)
+  const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return; c.width = w * d; c.height = h * d;
+  const x = c.getContext('2d'), [vx, vy, vw, vh] = m.vb, s = Math.min(w, h) * (size || .8) / Math.max(vw, vh);
+  x.setTransform(d * s, 0, 0, d * s, d * (w / 2 - (vx + vw / 2) * s), d * (h / 2 - (vy + vh / 2) * s));
+  paint(x, m.k, m.k.every(p => p.ko), 1 / s);
+}
+
+/* ---------- sound: a few oscillator blips, nothing loaded ---------- */
+let ac = null, muted = store.get('mute', false);
+function blip(f, t, type, v, slide, at) {
+  if (muted) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), a = ac.createGain(), n = ac.currentTime + (at || 0);
+    o.type = type || 'square'; o.frequency.setValueAtTime(f, n); if (slide) o.frequency.exponentialRampToValueAtTime(slide, n + t);
+    a.gain.setValueAtTime(v || .05, n); a.gain.exponentialRampToValueAtTime(.0001, n + t);
+    o.connect(a).connect(ac.destination); o.start(n); o.stop(n + t);
+  } catch (e) {}
+}
+const tune = (notes, type, v) => notes.forEach((f, i) => blip(f, .14, type || 'square', v || .04, 0, i * .085));
+
+/* ---------- each project's sketches arrive when its level starts ---------- */
+const packs = {}, waiting = {};
+window.KYD_PACK = (key, data) => { packs[key] = data; (waiting[key] || []).forEach(f => f[0](data)); delete waiting[key]; };
+function loadPack(key) {
+  if (packs[key]) return Promise.resolve(packs[key]);
+  return new Promise((res, rej) => {
+    if (waiting[key]) { waiting[key].push([res, rej]); return; }
+    waiting[key] = [[res, rej]];
+    const ask = left => {                              // a busy local server can drop a request: ask again, twice at most
+      const s = document.createElement('script'); s.src = '/kill-your-darlings/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
+      s.onerror = () => {
+        s.remove();
+        if (left > 0) return setTimeout(() => ask(left - 1), 400);
+        (waiting[key] || []).forEach(f => f[1](new Error('pack ' + key))); delete waiting[key];
+      };
+      document.head.appendChild(s);
+    };
+    ask(2);
+  });
+}
+
+/* ---------- the pick-ups and the client ---------- */
+const POW = {
+  spread: { name: 'Three options', note: 'spread shot', t: 12, w: 3 },
+  rapid: { name: 'Rush job', note: 'rapid fire', t: 10, w: 3 },
+  shield: { name: 'Signed contract', note: 'takes one hit for you', t: 25, w: 2 },
+  slow: { name: 'Deadline moved', note: 'everything else slows down', t: 7, w: 2 },
+  bomb: { name: 'Select all', note: 'X deletes everything on the board', t: 0, w: 2 },
+  life: { name: 'One more revision', note: 'extra life', t: 0, w: .5 }
+};
+const NOTES = ['Can you make the logo bigger?', 'Can we see it in blue?', 'My nephew had a thought.', 'Make it pop.', 'I will know it when I see it.', 'Just one more option.',
+  'Can it feel more premium?', 'We loved the first one. Almost.', 'Let us circle back on this.', 'Can you combine one and three?', 'It needs to be ready by Friday.'];
+const CHAIN = 2.6, LIFE_EVERY = 10000, DROP = .1;
+
+/* ---------- state ---------- */
+let run = null, L = null, C = null, state = 'title', paused = false, hi = 0;
+let rocks = [], shots = [], bits = [], picks = [], zaps = [], texts = [], foe = null, ship = null;
+let waveTimer = 0, clearT = 0, shake = 0, flash = 0, time = 0, hudDirty = false;
+const keys = {}, aim = { on: false, x: 0, y: 0, down: false, touch: false };
+const mult = () => Math.min(8, 1 + Math.floor(run.chain / 4));
+function chainUp() {                                 // every hit feeds the chain; every fourth raises the multiplier
+  const was = mult(); run.chain++; run.chainT = CHAIN; run.best = Math.max(run.best, run.chain);
+  const now = mult();
+  if (now > was && ship) { texts.push({ x: ship.x, y: ship.y - 44, s: '×' + now, t: 1.2, big: true }); blip(440 + now * 110, .12, 'triangle', .05); }
+}
+
+function makeRock(m, prims, s, gen) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of prims) { x0 = Math.min(x0, p.b[0]); y0 = Math.min(y0, p.b[1]); x1 = Math.max(x1, p.b[2]); y1 = Math.max(y1, p.b[3]); }
+  m.alive = (m.alive || 0) + 1;
+  return { m, prims, s, gen, hp: 1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, r: Math.max(7, Math.hypot(x1 - x0, y1 - y0) / 2 * s), ghost: prims.every(p => p.ko),
+    x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, flash: 0 };
+}
+function touches(k, wx, wy, slack) {                 // is this screen point on the sketch's real geometry?
+  const dx = wx - k.x, dy = wy - k.y;
+  if (dx * dx + dy * dy > (k.r + slack) * (k.r + slack)) return false;
+  const c = Math.cos(-k.a), s = Math.sin(-k.a), lx = (dx * c - dy * s) / k.s + k.cx, ly = (dx * s + dy * c) / k.s + k.cy;
+  probe.lineWidth = Math.max(8, slack * 2) / k.s;
+  for (const p of k.prims) {
+    const pa = shape(p);
+    if (probe.isPointInPath(pa, lx, ly, p.r ? 'evenodd' : 'nonzero') || probe.isPointInStroke(pa, lx, ly)) return true;
+  }
+  return false;
+}
+function breakUp(k, ix, iy) {                        // split along the sketch's own shapes; returns the pieces, or null if it is gone
+  const ps = k.prims;
+  if (k.gen >= 2 || ps.length < 2) return null;
+  const cs = ps.map(p => [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2]);
+  let mx = 0, my = 0; for (const c of cs) { mx += c[0]; my += c[1]; } mx /= cs.length; my /= cs.length;
+  let xx = 0, yy = 0, xy = 0; for (const c of cs) { const a = c[0] - mx, b = c[1] - my; xx += a * a; yy += b * b; xy += a * b; }
+  const th = .5 * Math.atan2(2 * xy, xx - yy), ax = Math.cos(th), ay = Math.sin(th);
+  const idx = ps.map((_, i) => i).sort((i, j) => (cs[i][0] * ax + cs[i][1] * ay) - (cs[j][0] * ax + cs[j][1] * ay) || i - j);
+  const n = (k.gen === 0 && ps.length >= 6) ? 3 : 2, out = [];
+  for (let q = 0; q < n; q++) {
+    const part = idx.slice(Math.round(q * idx.length / n), Math.round((q + 1) * idx.length / n)).sort((a, b) => a - b).map(i => ps[i]);
+    if (!part.length) continue;
+    const c = makeRock(k.m, part, k.s, k.gen + 1);
+    const ox = (c.cx - k.cx) * k.s, oy = (c.cy - k.cy) * k.s, co = Math.cos(k.a), si = Math.sin(k.a);
+    const wx = ox * co - oy * si, wy = ox * si + oy * co, d = Math.hypot(wx, wy) || 1, push = R(26, 60);
+    c.x = k.x + wx; c.y = k.y + wy; c.a = k.a; c.va = k.va + R(-.9, .9);
+    c.vx = k.vx + (d > 2 ? wx / d : Math.cos(R(0, TAU))) * push + ix * .12; c.vy = k.vy + (d > 2 ? wy / d : Math.sin(R(0, TAU))) * push + iy * .12;
+    out.push(c);
+  }
+  return out.length > 1 ? out : null;
+}
+function dust(x, y, col, n, sp) {
+  for (let i = 0; i < n; i++) { const a = R(0, TAU), v = R(.2, 1) * (sp || 150); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: R(.35, .9), col, z: R(1.5, 4) }); }
+}
+function colourOf(k) { for (const p of k.prims) { if (p.ko) continue; if (typeof p.f === 'string') return p.f; if (p.f && p.f.g) return p.f.g[4][0][1]; if (p.s) return p.s[0]; } return '#f2f1ec'; }
+
+/* ---------- score ---------- */
+function gain(p, x, y, show) {
+  const v = p * mult(); run.score += v; hudDirty = true;
+  if (show) texts.push({ x, y, s: '+' + fmt(v), t: 1.15, big: p >= 500 });
+  while (run.score >= run.nextLife) {
+    run.nextLife += LIFE_EVERY;
+    if (run.lives < 6) { run.lives++; toast('Extra revision for ' + fmt(run.nextLife - LIFE_EVERY) + ' points'); tune([523, 659, 784, 1047], 'triangle', .05); }
+  }
+}
+function removeRock(k, scored) {
+  k.dead = true; k.m.alive--;
+  if (k.m.alive > 0) return;                        // the sketch only counts as killed when all of it is gone
+  run.killed++; shake = Math.min(12, shake + 5); blip(140, .35, 'sawtooth', .07, 40);
+  const f = L.pack.files[k.m.f] || { stem: '' }, boss = k.m === L.boss;
+  if (scored) gain(boss ? 2000 : 100, k.x, k.y, true);
+  toast(boss ? `The runner-up is gone · No. ${pad3(k.m.n)} · ${f.stem}` : `No. ${pad3(k.m.n)} killed · ${f.stem}${k.m.p ? ' p.' + k.m.p : ''}${f.date ? ' · ' + f.date : ''}`);
+  if (boss) { drop(k.x, k.y); tune([392, 523, 659, 784], 'square', .05); }
+  else if (scored && Math.random() < DROP) drop(k.x, k.y);
+  hudDirty = true;
+}
+function strike(k, ix, iy, dmg) {
+  if (k.dead) return;
+  dmg = dmg || 1; chainUp();
+  if (k.hp > dmg) {                                 // the runner-up takes more than one
+    k.hp -= dmg; k.flash = .14; dust(k.x + R(-.3, .3) * k.r, k.y + R(-.3, .3) * k.r, colourOf(k), 3, 130); gain(10, k.x, k.y, false); blip(260, .05, 'square', .035, 200);
+    return;
+  }
+  const kids = breakUp(k, ix, iy);
+  dust(k.x, k.y, colourOf(k), kids ? 5 : 12, kids ? 110 : 170);
+  if (kids) { rocks.push(...kids); gain(20, k.x, k.y, false); blip(330, .09, 'square', .04, 180); } else { gain(50, k.x, k.y, false); blip(220, .12, 'triangle', .06, 90); }
+  removeRock(k, true);                              // after the pieces exist
+}
+
+/* ---------- pick-ups ---------- */
+function drop(x, y, type) {
+  if (!type) {
+    const pool = Object.keys(POW).filter(t => !(t === 'life' && run.lives >= 4) && !(t === 'bomb' && run.bombs >= 3));
+    let w = pool.reduce((s, t) => s + POW[t].w, 0) * Math.random();
+    for (const t of pool) { if ((w -= POW[t].w) <= 0) { type = t; break; } }
+    type = type || 'spread';
+  }
+  picks.push({ x: Math.max(30, Math.min(W - 30, x)), y: Math.max(30, Math.min(H - 30, y)), vx: R(-22, 22), vy: R(-22, 22), type, t: 10 });
+}
+function collect(p) {
+  const d = POW[p.type]; tune([660, 880, 1320], 'triangle', .05); toast(d.name + ': ' + d.note);
+  if (p.type === 'bomb') run.bombs = Math.min(3, run.bombs + 1);
+  else if (p.type === 'life') run.lives = Math.min(6, run.lives + 1);
+  else run.fx[p.type] = d.t;
+  gain(25, p.x, p.y, false); hudDirty = true;
+}
+function useBomb() {
+  if (state !== 'play' || paused || !ship || ship.dead > 0 || run.bombs <= 0) return;
+  run.bombs--; flash = 1; shake = 16; blip(70, .7, 'sawtooth', .1, 28); toast('Select all · delete');
+  for (const k of rocks.slice()) {
+    if (k.dead) continue;
+    if (k.hp > 1) { strike(k, 0, 0, 10); continue; }
+    dust(k.x, k.y, colourOf(k), 8, 200); gain(50, k.x, k.y, false); removeRock(k, true);
+  }
+  zaps = []; if (foe) killFoe(false);
+  hudDirty = true;
+}
+function jump() {                                    // the classic panic button
+  if (state !== 'play' || paused || !ship || ship.dead > 0 || run.jumpT > 0) return;
+  dust(ship.x, ship.y, C.accent, 10, 160); ship.x = R(60, W - 60); ship.y = R(60, H - 60); ship.vx = ship.vy = 0; ship.safe = Math.max(ship.safe, .7); run.jumpT = 4;
+  dust(ship.x, ship.y, C.accent, 10, 160); blip(1200, .18, 'sine', .05, 300);
+}
+
+/* ---------- the client drifts through with notes ---------- */
+function spawnFoe() {
+  const left = Math.random() < .5, y0 = R(H * .18, H * .82), sp = 62 + Math.min(70, run.li * 2 + L.wave * 2);
+  foe = { x: left ? -40 : W + 40, y: y0, y0, vx: left ? sp : -sp, t: R(0, 6), hp: 2, cool: 1.3, flash: 0 };
+  toast('The client: “' + NOTES[Math.floor(R(0, NOTES.length))] + '”'); blip(660, .5, 'sawtooth', .04, 330);
+}
+function killFoe(byPlayer) {
+  dust(foe.x, foe.y, '#ff3b1f', 22, 240); blip(180, .4, 'sawtooth', .08, 50); shake = Math.min(12, shake + 6);
+  if (byPlayer) { chainUp(); gain(500, foe.x, foe.y, true); drop(foe.x, foe.y); toast('Client dismissed'); }
+  foe = null; run.clientT = R(18, 30) - Math.min(9, run.li * .3);
+}
+
+/* ---------- levels: the archive, in the order it was drawn ---------- */
+function launch(m, boss) {
+  const size = boss ? Math.min(W, H) * .36 : Math.min(150, 64 + 10 * Math.sqrt(m.k.length)) * R(.9, 1.15), k = makeRock(m, m.k, size / Math.max(m.vb[2], m.vb[3]), 0);
+  for (let t = 0; t < 30; t++) {                    // come in from an edge, away from the ship
+    const e = Math.floor(R(0, 4)); k.x = e === 0 ? -k.r : e === 1 ? W + k.r : R(0, W); k.y = e === 2 ? -k.r : e === 3 ? H + k.r : R(0, H);
+    if (!ship || Math.hypot(k.x - ship.x, k.y - ship.y) > 260 + k.r) break;
+  }
+  const tx = R(W * .25, W * .75), ty = R(H * .25, H * .75), d = Math.hypot(tx - k.x, ty - k.y) || 1, v = boss ? 30 : Math.min(150, R(26, 58) + L.wave * 1.2 + run.li * 1.6);
+  k.vx = (tx - k.x) / d * v; k.vy = (ty - k.y) / d * v; k.a = boss ? 0 : R(-.5, .5); k.va = boss ? (Math.random() < .5 ? -.08 : .08) : R(-.5, .5);
+  rocks.push(k); return k;
+}
+function spawnWave() {
+  L.wave++;
+  const n = Math.min(4 + Math.floor(L.wave / 2) + Math.floor(run.li / 6), 9), batch = L.marks.slice(L.qi, L.qi + n); L.qi += batch.length;
+  if (run.mode === 'single' && batch.length && batch[0].f !== L.curFile) {
+    L.curFile = batch[0].f; const f = L.pack.files[L.curFile], used = [...new Set(L.marks.map(m => m.f))];
+    banner(`Round ${used.indexOf(L.curFile) + 1} of ${used.length}`, esc(f.stem) + (f.date ? ' · ' + esc(f.date) : ''));
+  }
+  for (const m of batch) launch(m, false);
+  hudDirty = true;
+}
+function spawnBoss() {
+  const m = L.boss, k = launch(m, true);
+  k.boss = true; k.hp = k.hp0 = run.mode === 'career' ? Math.min(40, 12 + run.li * 2) : 24; k.cool = 2.6; L.phase = 'boss';
+  banner('The runner-up', `No. ${pad3(m.n)} · ${esc((L.pack.files[m.f] || {}).stem || '')} · it almost made it`); blip(110, .9, 'sawtooth', .07, 55); hudDirty = true;
+}
+function ring(k) {                                   // the runner-up answers back
+  const n = Math.min(16, 8 + Math.floor(run.li / 4)), o = R(0, TAU);
+  for (let i = 0; i < n; i++) { const a = o + i * TAU / n; zaps.push({ x: k.x, y: k.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, t: 5 }); }
+  blip(300, .25, 'sawtooth', .04, 120);
+}
+function pickMarks(pack) {
+  if (run.mode !== 'career') return pack.marks;
+  const want = Math.min(pack.marks.length, Math.round(9 + Math.min(run.li, 30) * .5)), idx = pack.marks.map((_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+  return idx.slice(0, want).sort((a, b) => a - b).map(i => pack.marks[i]);
+}
+function newShip() { const m = C.ship; return { x: W / 2, y: H / 2, vx: 0, vy: 0, a: -Math.PI / 2, s: 46 / Math.max(m.vb[2], m.vb[3]), safe: 2.4, cool: 0, thrust: false, dead: 0 }; }
+function beginLevel() {
+  const camp = run.levels[run.li], mine = run;
+  state = 'load'; L = null; rocks = []; shots = []; zaps = []; foe = null; run.clientT = Math.max(run.clientT, R(10, 18));
+  loadPack(camp.key).then(pack => {
+    if (run !== mine || run.levels[run.li] !== camp) return;
+    C = camp; document.documentElement.style.setProperty('--accent', camp.accent);
+    for (const m of pack.marks) m.alive = 0;
+    if (pack.boss) pack.boss.alive = 0;
+    L = { pack, marks: pickMarks(pack), qi: 0, wave: 0, boss: pack.boss || null, phase: 'waves', curFile: -1, deaths: 0, t0: run.t };
+    ship = newShip(); state = 'play'; paused = false; waveTimer = 1.5; clearT = 0;
+    banner(run.mode === 'career' ? `Level ${run.li + 1} · ${esc(camp.title)}` : esc(camp.title), `${camp.when ? esc(camp.when) + ' · ' : ''}${L.marks.length} darlings${L.boss ? ' and the runner-up' : ''}`);
+    if (run.levels[run.li + 1]) loadPack(run.levels[run.li + 1].key).catch(() => {});
+    hud();
+  }).catch(() => {
+    if (run !== mine) return;
+    toast('Could not load ' + camp.title);
+    if (run.li < run.levels.length - 1) { run.li++; beginLevel(); } else menu();
+  });
+}
+function levelClear() {
+  L.phase = 'clear'; clearT = 3.2; zaps = [];
+  const secs = run.t - L.t0, clean = L.deaths === 0, bonus = 500 + (clean ? 1000 : 0) + Math.max(0, Math.round((90 - secs) * 10)), last = run.li >= run.levels.length - 1;
+  run.score += bonus; hudDirty = true;
+  banner(run.mode === 'career' ? `${esc(C.title)} is done` : 'Board cleared', `bonus ${fmt(bonus)}${clean ? ' · no revisions used' : ''}${last ? '' : ' · next: ' + esc(run.levels[run.li + 1].title)}`);
+  tune([523, 659, 784, 1047, 1319], 'triangle', .05);
+  if (run.mode === 'career' && !last) store.set('far', Math.max(store.get('far', 0), run.li + 1));
+}
+function startRun(mode, camp, from) {
+  hi = store.get(mode === 'career' ? 'hi.career' : 'hi.' + camp.key, 0);
+  run = { mode, levels: mode === 'career' ? KYD.campaigns : [camp], li: from || 0, from: from || 0, score: 0, chain: 0, chainT: 0, best: 0, lives: 3, bombs: 1, killed: 0,
+    nextLife: LIFE_EVERY, fx: { spread: 0, rapid: 0, shield: 0, slow: 0 }, clientT: R(16, 24), lastKiller: null, jumpT: 0, t: 0 };
+  bits = []; picks = []; texts = []; shake = 0; flash = 0;
+  $('title').hidden = true; $('over').hidden = true; $('b-bomb').classList.add('on'); document.body.dataset.s = 'play';
+  beginLevel();
+}
+/* ---------- the high score table: five places, three letters ---------- */
+function topList() { const t = store.get('top', []); return Array.isArray(t) ? t : []; }
+function topHtml(list, mark) {
+  return list.map((e, i) => `<div${i === mark ? ' class="me"' : ''}><span>${i + 1}</span><b>${esc(e.n || '···')}</b><span>${fmt(e.s)}</span><span>level ${e.l}</span></div>`).join('');
+}
+function offerInitials() {                           // after a run through the archive that makes the table
+  const list = topList(), sc = run.score, lv = run.li + 1, box = $('o-enter'), inp = $('o-name');
+  const makes = sc > 0 && run.mode === 'career' && (list.length < 5 || sc > list[list.length - 1].s);
+  box.hidden = !makes; $('o-top').innerHTML = run.mode === 'career' ? topHtml(list, -1) : '';
+  if (!makes) return;
+  inp.value = store.get('name', ''); setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  const save = () => {
+    if (box.hidden) return;
+    const n = (inp.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'AAA', l = topList();
+    const e = { n, s: sc, l: lv }; l.push(e); l.sort((a, b) => b.s - a.s); l.length = Math.min(5, l.length);
+    store.set('top', l); store.set('name', n); box.hidden = true; $('o-top').innerHTML = topHtml(l, l.indexOf(e)); tune([784, 988, 1175], 'triangle', .05);
+  };
+  $('o-save').onclick = save; inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); save(); } };
+}
+function finish(won) {
+  state = 'over'; $('over').hidden = false; $('b-bomb').classList.remove('on'); foe = null; document.body.dataset.s = 'over';
+  const career = run.mode === 'career', key = career ? 'hi.career' : 'hi.' + C.key, old = store.get(key, 0), best = run.score > old;
+  if (best) store.set(key, run.score);
+  $('o-h').innerHTML = won ? (career ? 'The archive<br><em>is empty.</em>' : `All ${L.marks.length + (L.boss ? 1 : 0)}<br><em>are gone.</em>`) : 'Out of<br><em>revisions.</em>';
+  const f = run.lastKiller && L ? L.pack.files[run.lastKiller.f] : null;
+  $('o-p').textContent = won
+    ? (career ? `Every project from ${KYD.campaigns[0].year || 'the start'} to ${KYD.campaigns[KYD.campaigns.length - 1].year || 'now'} has been cleared. This is the last one that survived.`
+      : `Every sketch from ${C.title} has been killed. This is the one that survived.`)
+    : `${run.killed} darlings killed` + (career ? ` across ${run.li - run.from + 1} ${run.li - run.from ? 'projects' : 'project'}, ending in ${C.title}.` : ` of ${L.marks.length + (L.boss ? 1 : 0)} in ${C.title}.`) +
+      (run.lastKiller && f ? ` The last one to get you was No. ${pad3(run.lastKiller.n)} from ${f.stem}.` : '') + ' This is what you were flying.';
+  const st = [['Score', `<em>${fmt(run.score)}</em>`], [best ? 'New best' : 'Best', fmt(Math.max(old, run.score))], ['Killed', fmt(run.killed)], ['Longest chain', fmt(run.best)]];
+  if (career) st.splice(2, 0, ['Level', `${run.li + 1}<span style="opacity:.4"> / ${run.levels.length}</span>`]);
+  $('o-stats').innerHTML = st.map(s => `<div><dt>${s[0]}</dt><dd>${s[1]}</dd></div>`).join('');
+  const oc = $('o-cont'); oc.hidden = !(career && !won && run.li > 0);
+  if (!oc.hidden) { oc.textContent = `Continue at level ${run.li + 1}`; oc.onclick = () => startRun('career', null, run.li); }
+  requestAnimationFrame(() => still($('o-ship'), C.ship, .8));
+  offerInitials();
+  if (best && run.score > 0) tune([784, 988, 1175, 1568], 'triangle', .05);
+}
+function menu() {
+  state = 'title'; run = null; L = null; rocks = []; shots = []; zaps = []; picks = []; foe = null;
+  $('over').hidden = true; $('title').hidden = false; $('b-bomb').classList.remove('on'); document.body.dataset.s = 'title';
+  for (const id of ['h-tl', 'h-tr', 'h-bl']) $(id).innerHTML = '';
+  titleInfo();
+}
+
+/* ---------- HUD ---------- */
+let toastT = 0, bannerT = 0;
+function toast(s) { const t = $('toast'); t.textContent = s; t.style.opacity = 1; toastT = 2; }
+function banner(a, b) { $('banner').innerHTML = `<div class="t">${a}</div><div>${b}</div>`; $('banner').style.opacity = 1; bannerT = 2.8; }
+function hud() {
+  hudDirty = false;
+  if (!run || !C || !L) return;
+  const lv = run.mode === 'career' ? `level ${run.li + 1} of ${run.levels.length} · ` : '';
+  $('h-tl').innerHTML = `<b>Kill your darlings</b><br>${lv}${esc(C.title)}${C.when ? ' · ' + esc(C.when) : ''}<br>` +
+    (L.phase === 'boss' ? 'the runner-up' : L.phase === 'clear' ? 'cleared' : `wave ${L.wave} · ${Math.max(0, L.marks.length - L.qi)} waiting`);
+  $('h-tr').innerHTML = `<div class="n">${fmt(run.score)}</div>best ${fmt(Math.max(hi, run.score))} · ${fmt(run.killed)} killed`;
+  $('h-bl').innerHTML = `revisions <i>${'▲ '.repeat(Math.max(0, run.lives))}</i><br>select all <i>${'■ '.repeat(run.bombs)}</i>${run.bombs ? '' : '<span style="opacity:.5">none</span>'}`;
+}
+
+/* ---------- loop ---------- */
+function wrap(o, r) { if (o.x < -r) o.x += W + 2 * r; else if (o.x > W + r) o.x -= W + 2 * r; if (o.y < -r) o.y += H + 2 * r; else if (o.y > H + r) o.y -= H + 2 * r; }
+function hurt(killer) {                              // the ship was touched; true if it cost a life
+  if (run.fx.shield > 0) {
+    run.fx.shield = 0; ship.safe = 1.2; shake = 8; dust(ship.x, ship.y, '#ffffff', 16, 220); blip(520, .25, 'triangle', .06, 180); toast('The contract took that one'); return false;
+  }
+  if (killer) run.lastKiller = killer;
+  run.lives--; L.deaths++; ship.dead = 1.3; shake = 14; run.chain = 0; run.chainT = 0; run.fx.spread = run.fx.rapid = run.fx.slow = 0;
+  dust(ship.x, ship.y, C.accent, 26, 260); blip(90, .6, 'sawtooth', .09, 30); hudDirty = true;
+  return true;
+}
+function step(dt) {
+  time += dt; run.t += dt;
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
+  if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = 0;
+  shake *= Math.pow(.02, dt); flash = Math.max(0, flash - dt * 2.4);
+  for (const k in run.fx) if (run.fx[k] > 0) run.fx[k] = Math.max(0, run.fx[k] - dt);
+  if (run.chainT > 0 && (run.chainT -= dt) <= 0) run.chain = 0;
+  run.jumpT = Math.max(0, run.jumpT - dt);
+  const dw = dt * (run.fx.slow > 0 ? .4 : 1);          // the world's clock; yours keeps its pace
+
+  if (ship.dead > 0) {
+    ship.dead -= dt;
+    if (ship.dead <= 0) { if (run.lives <= 0) return finish(false); ship = newShip(); }
+  } else {
+    const left = keys.ArrowLeft || keys.a, right = keys.ArrowRight || keys.d;
+    if (left || right) { aim.on = false; ship.a += (right ? 1 : -1) * 3.9 * dt; }
+    else if (aim.on) { let d = Math.atan2(aim.y - ship.y, aim.x - ship.x) - ship.a; d = Math.atan2(Math.sin(d), Math.cos(d)); ship.a += Math.max(-7 * dt, Math.min(7 * dt, d)); }
+    ship.thrust = !!(keys.ArrowUp || keys.w || (aim.down && aim.touch && Math.hypot(aim.x - ship.x, aim.y - ship.y) > 150));
+    if (ship.thrust) { ship.vx += Math.cos(ship.a) * 300 * dt; ship.vy += Math.sin(ship.a) * 300 * dt; }
+    const drag = Math.pow(.55, dt); ship.vx *= drag; ship.vy *= drag;
+    const sp = Math.hypot(ship.vx, ship.vy); if (sp > 400) { ship.vx *= 400 / sp; ship.vy *= 400 / sp; }
+    ship.x += ship.vx * dt; ship.y += ship.vy * dt; wrap(ship, 24);
+    ship.safe = Math.max(0, ship.safe - dt); ship.cool -= dt;
+    if ((keys[' '] || aim.down) && ship.cool <= 0) {
+      ship.cool = run.fx.rapid > 0 ? .075 : .16; blip(880, .06, 'square', .025, 440);
+      for (const da of (run.fx.spread > 0 ? [-.2, 0, .2] : [0])) {
+        const a = ship.a + da;
+        shots.push({ x: ship.x + Math.cos(a) * 26, y: ship.y + Math.sin(a) * 26, vx: ship.vx + Math.cos(a) * 560, vy: ship.vy + Math.sin(a) * 560, t: .95 });
+      }
+    }
+  }
+
+  for (const k of rocks) {
+    if (k.boss) {                                      // the runner-up leans towards you and answers back
+      if (ship.dead <= 0) { const dx = ship.x - k.x, dy = ship.y - k.y, d = Math.hypot(dx, dy) || 1; k.vx += dx / d * 16 * dw; k.vy += dy / d * 16 * dw; }
+      const sp = Math.hypot(k.vx, k.vy), cap = 44 + Math.min(30, run.li); if (sp > cap) { k.vx *= cap / sp; k.vy *= cap / sp; }
+      if ((k.cool -= dw) <= 0) { k.cool = Math.max(1.8, 3.6 - run.li * .04); ring(k); }
+    }
+    k.x += k.vx * dw; k.y += k.vy * dw; k.a += k.va * dw; k.flash = Math.max(0, k.flash - dt); wrap(k, k.r);
+  }
+
+  if (foe) {
+    foe.x += foe.vx * dw; foe.t += dw; foe.y = foe.y0 + Math.sin(foe.t * 1.7) * 46; foe.flash = Math.max(0, foe.flash - dt);
+    if ((foe.cool -= dw) <= 0 && ship.dead <= 0) {
+      foe.cool = Math.max(.9, 1.9 - run.li * .03);
+      const a = Math.atan2(ship.y - foe.y, ship.x - foe.x) + R(-1, 1) * Math.max(.06, .34 - run.li * .012);
+      zaps.push({ x: foe.x, y: foe.y, vx: Math.cos(a) * 190, vy: Math.sin(a) * 190, t: 4.5 }); blip(420, .12, 'sawtooth', .03, 210);
+    }
+    if (foe.x < -60 || foe.x > W + 60) { foe = null; run.clientT = R(16, 28) - Math.min(9, run.li * .3); }
+  } else if (L.phase !== 'clear' && (run.li > run.from || L.wave >= 2 || L.phase === 'boss') && (run.clientT -= dt) <= 0) spawnFoe();
+
+  for (const s of shots) {
+    s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; wrap(s, 2);
+    if (s.t <= 0) continue;
+    if (foe && Math.hypot(s.x - foe.x, s.y - foe.y) < 26) { s.t = 0; foe.flash = .12; if (--foe.hp <= 0) killFoe(true); else blip(500, .06, 'square', .04, 300); continue; }
+    for (const k of rocks) if (!k.dead && touches(k, s.x, s.y, 3)) { s.t = 0; strike(k, s.vx, s.vy); break; }
+  }
+  for (const z of zaps) { z.x += z.vx * dw; z.y += z.vy * dw; z.t -= dw; if (z.x < -20 || z.x > W + 20 || z.y < -20 || z.y > H + 20) z.t = 0; }
+
+  if (ship.dead <= 0) {
+    for (const p of picks) if (p.t > 0 && Math.hypot(p.x - ship.x, p.y - ship.y) < 34) { p.t = 0; collect(p); }
+    if (ship.safe <= 0) {
+      const c = Math.cos(ship.a), s = Math.sin(ship.a), pts = [[0, 0], [22, 0], [-14, 13], [-14, -13]].map(([a, b]) => [ship.x + a * c - b * s, ship.y + a * s + b * c]);
+      let hit = false;
+      for (const k of rocks) if (!k.dead && pts.some(p => touches(k, p[0], p[1], 2))) { hit = true; hurt(k.m); strike(k, ship.vx, ship.vy); break; }
+      if (!hit) for (const z of zaps) if (z.t > 0 && Math.hypot(z.x - ship.x, z.y - ship.y) < 15) { z.t = 0; hit = true; hurt(null); break; }
+      if (!hit && foe && Math.hypot(foe.x - ship.x, foe.y - ship.y) < 40) { hurt(null); killFoe(false); }
+    }
+  }
+  rocks = rocks.filter(k => !k.dead); shots = shots.filter(s => s.t > 0); zaps = zaps.filter(z => z.t > 0);
+  for (const p of picks) { p.x += p.vx * dt; p.y += p.vy * dt; p.t -= dt; if (p.x < 24 || p.x > W - 24) p.vx *= -1; if (p.y < 24 || p.y > H - 24) p.vy *= -1; }
+  picks = picks.filter(p => p.t > 0);
+  for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= Math.pow(.2, dt); b.vy *= Math.pow(.2, dt); b.t -= dt; }
+  bits = bits.filter(b => b.t > 0);
+  for (const t of texts) { t.y -= 34 * dt; t.t -= dt; }
+  texts = texts.filter(t => t.t > 0);
+
+  const lost = ship.dead > 0 && run.lives <= 0;
+  if (L.phase === 'clear') { if ((clearT -= dt) <= 0) { if (run.li >= run.levels.length - 1) return finish(true); run.li++; beginLevel(); } }
+  else if (!rocks.length && !lost) {
+    if (L.phase === 'boss') levelClear();
+    else if (L.qi < L.marks.length) { if ((waveTimer -= dt) <= 0) { waveTimer = 1.1; spawnWave(); } }
+    else if (L.boss) { if ((waveTimer -= dt) <= 0) spawnBoss(); }
+    else levelClear();
+  }
+  if (hudDirty) hud();
+}
+
+/* ---------- drawing ---------- */
+function glyph(type, r) {                             // the pick-ups, drawn rather than loaded
+  g.beginPath();
+  if (type === 'spread') { for (const a of [-.5, 0, .5]) { g.moveTo(0, r * .55); g.lineTo(Math.sin(a) * r * 1.1, r * .55 - Math.cos(a) * r * 1.1); } }
+  else if (type === 'rapid') { for (const x of [-.45, .1]) { g.moveTo(x * r, -r * .5); g.lineTo((x + .5) * r, 0); g.lineTo(x * r, r * .5); } }
+  else if (type === 'shield') { g.moveTo(0, -r * .65); g.lineTo(r * .55, -r * .35); g.lineTo(r * .45, r * .3); g.lineTo(0, r * .7); g.lineTo(-r * .45, r * .3); g.lineTo(-r * .55, -r * .35); g.closePath(); }
+  else if (type === 'slow') { g.arc(0, 0, r * .62, 0, TAU); g.moveTo(0, -r * .4); g.lineTo(0, 0); g.lineTo(r * .3, r * .15); }
+  else if (type === 'bomb') { g.setLineDash([r * .28, r * .2]); g.rect(-r * .55, -r * .55, r * 1.1, r * 1.1); }
+  else { g.moveTo(0, -r * .6); g.lineTo(r * .55, r * .5); g.lineTo(-r * .55, r * .5); g.closePath(); }
+  g.stroke(); g.setLineDash([]);
+}
+function draw() {
+  g.setTransform(DPR, 0, 0, DPR, 0, 0); g.fillStyle = KYD.space; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(242,241,236,.10)';                       // the artboard grid
+  for (let y = 30; y < H; y += 60) for (let x = 30; x < W; x += 60) g.fillRect(x, y, 1, 1);
+  if (state === 'title' || !C || !run || !L) return;
+  const sx = R(-1, 1) * shake, sy = R(-1, 1) * shake, base = () => g.setTransform(DPR, 0, 0, DPR, sx * DPR, sy * DPR);
+  for (const k of rocks) {
+    g.setTransform(DPR, 0, 0, DPR, (k.x + sx) * DPR, (k.y + sy) * DPR); g.rotate(k.a); g.scale(k.s, k.s); g.translate(-k.cx, -k.cy);
+    paint(g, k.prims, k.ghost, 1 / k.s);
+    if (k.flash > 0) { base(); g.strokeStyle = `rgba(255,255,255,${k.flash * 6})`; g.lineWidth = 3; g.beginPath(); g.arc(k.x, k.y, k.r * .92, 0, TAU); g.stroke(); }
+  }
+  base();
+  for (const p of picks) {                                     // pick-ups blink before they go
+    if (p.t < 3 && Math.floor(p.t * 8) % 2) continue;
+    g.setTransform(DPR, 0, 0, DPR, (p.x + sx) * DPR, (p.y + sy) * DPR);
+    g.fillStyle = 'rgba(6,6,6,.85)'; g.strokeStyle = C.accent; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 17 + Math.sin(time * 6) * 1.5, 0, TAU); g.fill(); g.stroke();
+    g.strokeStyle = '#f2f1ec'; g.lineWidth = 2; g.lineCap = 'round'; g.lineJoin = 'round'; glyph(p.type, 13);
+  }
+  base();
+  g.fillStyle = '#ff3b1f'; for (const z of zaps) { g.beginPath(); g.arc(z.x, z.y, 4.5, 0, TAU); g.fill(); }
+  g.fillStyle = '#ffd9cf'; for (const z of zaps) { g.beginPath(); g.arc(z.x, z.y, 1.8, 0, TAU); g.fill(); }
+  g.strokeStyle = C.accent; g.lineWidth = 2.5; g.lineCap = 'round'; g.beginPath();
+  for (const s of shots) { g.moveTo(s.x, s.y); g.lineTo(s.x - s.vx * .018, s.y - s.vy * .018); }
+  g.stroke();
+  for (const b of bits) { g.globalAlpha = Math.min(1, b.t * 2.4); g.fillStyle = b.col; g.fillRect(b.x - b.z / 2, b.y - b.z / 2, b.z, b.z); }
+  g.globalAlpha = 1;
+  if (foe) {                                                   // the client: a speech bubble with opinions
+    g.setTransform(DPR, 0, 0, DPR, (foe.x + sx) * DPR, (foe.y + sy) * DPR);
+    g.fillStyle = foe.flash > 0 ? '#ffffff' : '#ff3b1f'; g.beginPath();
+    if (g.roundRect) g.roundRect(-27, -19, 54, 32, 10); else g.rect(-27, -19, 54, 32);
+    g.moveTo(-10, 12); g.lineTo(-16, 24); g.lineTo(2, 12); g.fill();
+    g.fillStyle = '#060606'; for (const x of [-11, 0, 11]) { g.beginPath(); g.arc(x, -3, 3, 0, TAU); g.fill(); }
+  }
+  if (ship && ship.dead <= 0 && !(ship.safe > 0 && Math.floor(time * 10) % 2)) {
+    const m = C.ship;
+    if (ship.thrust) { g.setTransform(DPR, 0, 0, DPR, (ship.x + sx) * DPR, (ship.y + sy) * DPR); g.rotate(ship.a); g.fillStyle = C.accent; g.beginPath(); g.moveTo(-20, -6); g.lineTo(-20 - R(12, 26), 0); g.lineTo(-20, 6); g.fill(); }
+    g.setTransform(DPR, 0, 0, DPR, (ship.x + sx) * DPR, (ship.y + sy) * DPR); g.rotate(ship.a + Math.PI / 2); g.scale(ship.s, ship.s); g.translate(-(m.vb[0] + m.vb[2] / 2), -(m.vb[1] + m.vb[3] / 2));
+    paint(g, m.k, m.k.every(p => p.ko), 1 / ship.s);
+    if (run.fx.shield > 0) { base(); g.strokeStyle = C.accent; g.globalAlpha = run.fx.shield < 4 ? .35 + .35 * Math.sin(time * 14) : .8; g.lineWidth = 2; g.beginPath(); g.arc(ship.x, ship.y, 36, 0, TAU); g.stroke(); g.globalAlpha = 1; }
+  }
+  base();
+  g.textAlign = 'center'; g.fillStyle = '#f2f1ec';
+  for (const t of texts) { g.globalAlpha = Math.min(1, t.t * 1.6); g.font = (t.big ? '700 20px ' : '11px ') + (t.big ? 'Helvetica Neue, Helvetica, Arial, sans-serif' : 'ui-monospace, Menlo, monospace'); g.fillText(t.s, t.x, t.y); }
+  g.globalAlpha = 1;
+
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);                         // what moves in the HUD is drawn here
+  g.font = '11px ui-monospace, Menlo, monospace';
+  const m = mult();
+  if (run.chain > 0) {                                          // the chain: keep hitting to keep the multiplier
+    g.textAlign = 'right'; g.fillStyle = m > 1 ? C.accent : 'rgba(242,241,236,.55)';
+    g.font = '700 22px Helvetica Neue, Helvetica, Arial, sans-serif'; g.fillText('×' + m, W - 20, 112);
+    g.fillStyle = 'rgba(242,241,236,.18)'; g.fillRect(W - 140, 120, 120, 3); g.fillStyle = C.accent; const w = 120 * Math.max(0, run.chainT / CHAIN); g.fillRect(W - 20 - w, 120, w, 3);
+    g.font = '11px ui-monospace, Menlo, monospace';
+  }
+  let y = H - 64; g.textAlign = 'left';
+  for (const k of ['spread', 'rapid', 'shield', 'slow']) if (run.fx[k] > 0) {
+    g.fillStyle = 'rgba(242,241,236,.85)'; g.fillText(POW[k].name.toUpperCase(), 20, y);
+    g.fillStyle = 'rgba(242,241,236,.18)'; g.fillRect(170, y - 7, 90, 3); g.fillStyle = C.accent; g.fillRect(170, y - 7, 90 * run.fx[k] / POW[k].t, 3); y -= 18;
+  }
+  const boss = rocks.find(k => k.boss);
+  if (boss) {
+    const bw = Math.min(320, W * .5); g.textAlign = 'center'; g.fillStyle = 'rgba(242,241,236,.85)'; g.fillText('THE RUNNER-UP', W / 2, 26);
+    g.fillStyle = 'rgba(242,241,236,.18)'; g.fillRect(W / 2 - bw / 2, 34, bw, 5); g.fillStyle = '#ff3b1f'; g.fillRect(W / 2 - bw / 2, 34, bw * Math.max(0, boss.hp / boss.hp0), 5);
+  }
+  if (run.fx.slow > 0) { g.fillStyle = 'rgba(80,150,255,.07)'; g.fillRect(0, 0, W, H); }
+  if (flash > 0) { g.fillStyle = `rgba(242,241,236,${flash * .8})`; g.fillRect(0, 0, W, H); }
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.033, (now - last) / 1000); last = now;
+  if (state === 'play' && !paused) step(dt);
+  else if (state === 'load' || state === 'over') { if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').style.opacity = 0; }
+  draw(); requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function pause(on) {
+  if (state !== 'play') return;
+  paused = on == null ? !paused : on;
+  if (paused) { banner('Paused', 'P to carry on'); bannerT = 1e9; } else { $('banner').style.opacity = 0; bannerT = 0; }
+}
+addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys[k] = true;
+  if (k === ' ' || k.startsWith('Arrow')) e.preventDefault();
+  if (e.repeat) return;
+  if (k === 'p' || (k === 'Escape' && state === 'play')) pause();
+  if (k === 'm') { muted = !muted; store.set('mute', muted); toast(muted ? 'Sound off' : 'Sound on'); }
+  if (k === 'x' || k === 'b') useBomb();
+  if (k === 'Shift') jump();
+  if (k === 'Enter' && state === 'over') $('o-again').click();
+});
+addEventListener('keyup', e => { keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; });
+cv.addEventListener('pointermove', e => { aim.on = true; aim.x = e.clientX; aim.y = e.clientY; });
+cv.addEventListener('pointerdown', e => {
+  if (e.button === 2) return;
+  aim.on = true; aim.down = true; aim.touch = e.pointerType !== 'mouse'; aim.x = e.clientX; aim.y = e.clientY; cv.setPointerCapture(e.pointerId);
+});
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => { aim.down = false; });
+cv.addEventListener('contextmenu', e => { e.preventDefault(); useBomb(); });
+$('b-bomb').addEventListener('click', useBomb);
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; aim.down = false; if (state === 'play' && !paused) pause(true); });
+
+/* ---------- menus ---------- */
+function titleInfo() {
+  const n = KYD.campaigns.length, all = KYD.campaigns.reduce((s, c) => s + c.total + c.boss, 0), y0 = KYD.campaigns[0].year, y1 = KYD.campaigns[n - 1].year;
+  $('t-sub').innerHTML = `${n} projects in the order they were drawn${y0 ? ' · ' + y0 + (y1 && y1 !== y0 ? ' to ' + y1 : '') : ''} · ${fmt(all)} darlings · a runner-up waits at the end of each`;
+  const best = store.get('hi.career', 0), far = Math.min(store.get('far', 0), n - 1);
+  $('t-hi').textContent = best ? 'best ' + fmt(best) : '';
+  const top = topList(); $('t-topwrap').hidden = !top.length; $('t-top').innerHTML = topHtml(top, -1);
+  const tc = $('t-cont'); tc.hidden = !(far > 0);
+  if (far > 0) { tc.textContent = `Continue at level ${far + 1} · ${KYD.campaigns[far].title}`; tc.onclick = () => startRun('career', null, far); }
+}
+$('t-play').onclick = () => startRun('career', null, 0);
+$('t-pow').innerHTML = Object.keys(POW).map(k => `<span><b>${POW[k].name}</b> ${POW[k].note}</span>`).join('');
+(function buildPicks() {
+  const box = $('picks'), todo = [];
+  KYD.campaigns.forEach(c => {
+    const b = document.createElement('button'); b.className = 'pick'; b.type = 'button';
+    b.innerHTML = `<canvas></canvas><div><div class="nm">${esc(c.title)}</div><div class="sub mono">${c.total + c.boss} · ${esc(c.year || '')}</div></div>`;
+    b.onclick = () => startRun('single', c, 0); box.appendChild(b); todo.push([b.querySelector('canvas'), c]);
+  });
+  (function paintSome() { for (let i = 0; i < 12 && todo.length; i++) { const t = todo.shift(); still(t[0], t[1].ship, .86); } if (todo.length) requestAnimationFrame(paintSome); })();
+})();
+$('o-again').onclick = () => { if (run.mode === 'career') startRun('career', null, 0); else startRun('single', C, 0); };
+$('o-menu').onclick = menu;
+titleInfo();
+window.__kyd = {                                       // for checking the game from the console
+  startRun, strike, touches, useBomb, drop, spawnFoe, spawnBoss, levelClear, finish, jump, menu, collect, hurt,
+  get info() { return { state, paused, rocks: rocks.length, shots: shots.length, zaps: zaps.length, picks: picks.length, foe: !!foe, run: run && { mode: run.mode, li: run.li, score: run.score, lives: run.lives, bombs: run.bombs, chain: run.chain, killed: run.killed, fx: run.fx }, level: L && { phase: L.phase, wave: L.wave, qi: L.qi, n: L.marks.length, boss: !!L.boss }, project: C && C.title }; },
+  get rocks() { return rocks; }, get ship() { return ship; }, get run() { return run; }, get L() { return L; }, get picks() { return picks; }
+};
+requestAnimationFrame(frame);
+</script>
+<!-- index: every level as a bar, as tall as its project is big, and the few controls. What the top left corner held before the site's own corner took its place -->
+<style>
+#index { position: fixed; z-index: 7; top: 0; left: calc(22.5rem + 28px); right: 316px; font: 700 10px/1 var(--sans, "Helvetica Neue", Helvetica, Arial, sans-serif); letter-spacing: .08em; text-transform: uppercase; color: var(--dim); -webkit-user-select: none; user-select: none; }
+#index .bars { display: flex; align-items: flex-end; gap: 1px; height: 46px; padding-top: 8px; border-bottom: 2px solid var(--fg); cursor: pointer; touch-action: none; }
+#index .bars i { flex: 1 1 0; min-width: 0; background: var(--line); pointer-events: none; }
+#index .bars i.done { background: var(--fg); }
+#index .bars i.here { background: var(--accent); }
+#index .bars.hov i { opacity: .28; } #index .bars.hov i.on { opacity: 1; }
+#index .foot { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding-top: 8px; white-space: nowrap; }
+#index .tip { overflow: hidden; text-overflow: ellipsis; } #index .tip b { color: var(--fg); margin-right: .7em; font-variant-numeric: tabular-nums; }
+#index .ctl { display: flex; gap: 14px; flex: none; }
+#index button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+#index button:hover, #index button:focus-visible { color: var(--fg); outline: none; }
+@media (max-width: 1100px) { #index { right: 20px; } #h-tr { top: 78px !important; } #legend { top: 252px !important; } }
+@media (max-width: 860px) {
+  #index { left: 14px; right: 14px; top: 6px; } #index .bars { height: 32px; padding-top: 4px; } #index .ctl { display: flex; }
+  body:not([data-s="play"]):not([data-s="warp"]) #index, body[data-paused] #index { display: none; }
+}
+</style>
+<nav id="index" aria-label="Levels">
+  <div class="bars"></div>
+  <div class="foot"><span class="tip">Levels</span><span class="ctl"><button type="button" data-do="pause">Pause</button><button type="button" data-do="sound">Sound</button><button type="button" data-do="first">Restart</button></span></div>
+</nav>
+<script>
+(function () {                                           // it asks the game for nothing but its list of levels and its own way of starting one, so it stands the same in every version
+  const nav = document.getElementById('index'), bars = nav.querySelector('.bars'), tip = nav.querySelector('.tip');
+  let all = []; try { all = typeof LEVELS !== 'undefined' ? LEVELS : KYD.campaigns; } catch (e) {}
+  if (!all || !all.length) { nav.hidden = true; return; }
+  const go = i => { try { if (startRun.length > 1) startRun('career', null, i); else startRun(i); } catch (e) {} };
+  const press = k => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { key: k, bubbles: true })); };
+  const here = () => { try { return run ? run.li : -1; } catch (e) { return -1; } };
+  const done = c => { try { return !!(save.cleared && save.cleared[c.key]); } catch (e) { return false; } };
+  const max = Math.max(1, ...all.map(c => c.total || 1)), p2 = n => String(n).padStart(2, '0');
+  bars.innerHTML = all.map(c => '<i style="height:' + Math.round(12 + 88 * Math.sqrt((c.total || 1) / max)) + '%"></i>').join('');
+  const els = [...bars.children]; let on = -1, was = '';
+  function mark() {
+    const h = here(), sig = h + ':' + on + ':' + all.map(c => done(c) ? 1 : 0).join(''); if (sig === was) return; was = sig;
+    els.forEach((el, i) => { el.className = (i === h ? 'here' : done(all[i]) ? 'done' : '') + (i === on ? ' on' : ''); });
+    bars.classList.toggle('hov', on >= 0); tip.textContent = '';
+    if (on < 0) { tip.textContent = 'Levels'; return; }
+    const b = document.createElement('b'); b.textContent = p2(on + 1); tip.append(b, all[on].title + ' · ' + (all[on].total || 1));
+  }
+  const at = e => { const r = bars.getBoundingClientRect(); return Math.max(0, Math.min(all.length - 1, Math.floor((e.clientX - r.left) / r.width * all.length))); };
+  bars.addEventListener('pointermove', e => { on = at(e); mark(); });
+  bars.addEventListener('pointerdown', e => { on = at(e); mark(); if (e.pointerType !== 'mouse') bars.setPointerCapture(e.pointerId); });
+  bars.addEventListener('pointerup', e => { const i = at(e); if (e.pointerType !== 'mouse') on = -1; go(i); mark(); });
+  for (const t of ['pointerleave', 'pointercancel']) bars.addEventListener(t, () => { on = -1; mark(); });
+  nav.querySelector('.ctl').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset.do; if (d === 'first') go(0); else press(d === 'pause' ? 'p' : 'm'); b.blur(); });
+  const corner = document.querySelector('.sl-corner');
+  function place() {                                     // it begins where whatever holds the top left corner ends
+    let r = 0;
+    if (corner && innerWidth > 860 && getComputedStyle(corner).visibility !== 'hidden') for (const el of corner.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width && b.height && b.top < 64 && b.right > r && b.right < innerWidth * .7) r = b.right; }
+    nav.style.left = r ? Math.round(r + 28) + 'px' : '';
+  }
+  addEventListener('resize', place); place(); setTimeout(place, 600);
+  setInterval(mark, 400); mark();
+})();
+</script>
+<!-- /index -->
+</body>
+</html>

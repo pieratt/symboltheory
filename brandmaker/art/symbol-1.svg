@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Symbol, the sign: a ring with a line through it. Drawn here to its measure on the canvas (symboltheory_1a.ai), where it will not come off as a shape. Made by tools/brandmaker-art.py (94a87d03). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 726.39 1000">
+<path d="M 726.39 500 C 726.39 700.59 563.79 863.2 363.2 863.2 C 162.61 863.2 0 700.59 0 500 C 0 299.41 162.61 136.8 363.2 136.8 C 563.79 136.8 726.39 299.41 726.39 500 Z M 666.31 500 C 666.31 667.4 530.6 803.11 363.2 803.11 C 195.79 803.11 60.09 667.4 60.09 500 C 60.09 332.6 195.79 196.89 363.2 196.89 C 530.6 196.89 666.31 332.6 666.31 500 Z" fill="#000000" fill-rule="evenodd"/>
+<path d="M 333.15 0 L 393.24 0 L 393.24 1000 L 333.15 1000 Z" fill="#000000"/>
+</svg>

@@ -8,3 +8,8 @@ out/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# Source models, far too big to keep here; the figure reads the small copy in public/models.
+*.obj
+*.mtl
+/public/sketch-review/

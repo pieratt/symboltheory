@@ -1,0 +1,1198 @@
+/*
+ * The Brandmaker, ninth draft.
+ *
+ * One screen, held still, and all of it used: three columns and three rows.
+ * The logo has the middle of it, a third of the page each way and no more.
+ * Round it, a box for each thing, with a thin gap between. Every box is
+ * turned: those round the logo with each version of a brand's grid, and the
+ * logo and the palette with them when one brand gives way to the next.
+ *
+ * The brands are in none of the boxes. They sit on top of the page, along
+ * its foot, six at a time, on nothing but what is there, with the two
+ * arrows at the end of the row.
+ *
+ * The site's menu (site/corner.css) is a card over the top left, and the
+ * pattern is what it lies over. Nothing here asks whether the card is open
+ * or folded: the page is the same page either way.
+ *
+ * A brand is on or it is not; a control is there or it is not. Three things
+ * move: the boxes that are turned, the pages of brands, which the browser
+ * slides, and the store's one button, which the pointer turns solid.
+ */
+
+html:has(.bm),
+html:has(.bm) body {
+  height: 100%;
+  overflow: hidden;
+  background: #fff;
+  overscroll-behavior: none;
+}
+
+html:has(.bm) {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.bm {
+  --bm-ink: #0b0b0b;
+  /* What the things that are objects stand on. */
+  --bm-floor: #f1f1ef;
+  /* The gap between two boxes. */
+  --bm-gap: 5px;
+  /* How far the site's menu reaches from the top left corner: its card, and the gap it stands off by (site/corner.css: --sl-box-w, --sl-box-h, --sl-gap). */
+  --bm-menu-w: calc(19.5rem + 12px);
+  --bm-menu-h: 432px;
+  /* A brand's square of the row along the foot: by the height of the window, and never so wide that six of them will not go across it between the arrows and as much room again on the other side. */
+  --bm-tile: min(clamp(72px, 9.6vh, 112px), (100vw - 160px) / 6);
+  /* How far the row stands off the foot of the page, how tall it is, and how wide the arrows at the end of it are. */
+  --bm-off: 12px;
+  --bm-dock: calc(var(--bm-tile) + 16px);
+  --bm-stepper: calc(var(--bm-dock) * 0.5);
+  /* How much of a box at the foot of the page the brands lie over. */
+  --bm-under: calc(var(--bm-dock) + 2 * var(--bm-off));
+  /* For sale: the dot on a brand, and the box that says so. */
+  --bm-sale: #007aff;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #fff;
+  color: var(--bm-ink);
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.bm-fig,
+.bm-fig *,
+.bm-fig *::before,
+.bm-fig *::after {
+  box-sizing: border-box;
+}
+
+/* Every mark is drawn once here and pointed at from the things. It takes no room. */
+.bm-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* ── The boxes ────────────────────────────────────────────────────────── */
+
+/*
+ * Three columns and three rows. The logo is the middle of the middle. Its
+ * row is a third of the page, and its column a third of what the gaps
+ * leave, so its box is never more than a third of the page either way;
+ * where the window is narrow, it is no taller than it is wide by much. The
+ * pattern has the whole of the left, and is what the menu's card lies over;
+ * that column is never narrower than the card. Under the logo is the name,
+ * or For Sale. Beside the two of them, down the right, is the palette's
+ * case, and over the logo and the case are the two places for the things
+ * the logo goes on.
+ *
+ * The boxes of the last row run to the foot of the page, under the brands,
+ * and what is in them keeps clear of those (--bm-under).
+ */
+.bm-fig {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: var(--bm-gap);
+  grid-template-columns: minmax(calc(var(--bm-menu-w) + 2px), 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) min(33.333%, 38vw) minmax(0, 1fr);
+  grid-template-areas:
+    "pat top cor"
+    "pat log pal"
+    "pat sal pal";
+}
+
+.bm-box {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bm-bg, var(--bm-box, #fff));
+  color: var(--bm-on, var(--bm-ink));
+  /* What is in a box is sized by the box. */
+  container-type: size;
+}
+
+.bm-box[data-box="log"] { grid-area: log; }
+.bm-box[data-box="pat"] { grid-area: pat; }
+.bm-box[data-box="ico"] { grid-area: ico; }
+.bm-box[data-box="sal"],
+.bm-box[data-box="nam"] { grid-area: sal; }
+.bm-box[data-box="shi"] { grid-area: shi; }
+.bm-box[data-box="pho"] { grid-area: pho; }
+.bm-box[data-box="cov"] { grid-area: cov; }
+.bm-box[data-box="cha"] { grid-area: cha; }
+.bm-box[data-box="pro"] { grid-area: pro; }
+.bm-box[data-box="pal"] { grid-area: pal; }
+
+/* A box as pale as the page has a line round it, over whatever is in it. */
+.bm-box[data-pale]::after,
+.bm-sw[data-pale]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(11, 11, 11, 0.13);
+  pointer-events: none;
+}
+
+/* A drawing that fills its box, and one that stands in it with room round it. */
+.bm-full,
+.bm-art {
+  position: absolute;
+  display: block;
+}
+
+.bm-full {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bm-art {
+  inset: 7%;
+  width: 86%;
+  height: 86%;
+  overflow: visible;
+}
+
+/* ── The places that are turned ───────────────────────────────────────── */
+
+/*
+ * A place holds the box whose turn it is, and the one before it, which has
+ * left or is leaving. Turned on, the new box comes up from below, a
+ * gap away, as the old one goes off above, as two boxes one under the other
+ * would on a page that was scrolled; turned back, the other way. A place
+ * shows nothing outside itself. A box that is coming is put where it comes
+ * from before it is asked to come, and is not seen being put there
+ * (Brandmaker.tsx says which is where).
+ */
+.bm-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bm-cell[data-cell="pat"] { grid-area: pat; }
+.bm-cell[data-cell="top"] { grid-area: top; }
+.bm-cell[data-cell="cor"] { grid-area: cor; }
+.bm-cell[data-cell="log"] { grid-area: log; }
+.bm-cell[data-cell="sal"] { grid-area: sal; }
+.bm-cell[data-cell="pal"] { grid-area: pal; }
+
+.bm-leaf {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.46s cubic-bezier(0.3, 0.75, 0.15, 1);
+}
+
+.bm-leaf > .bm-box {
+  position: absolute;
+  inset: 0;
+}
+
+.bm-leaf[data-away="up"] {
+  transform: translateY(calc(-100% - var(--bm-gap)));
+}
+
+.bm-leaf[data-away="down"] {
+  transform: translateY(calc(100% + var(--bm-gap)));
+}
+
+.bm-leaf[data-put] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-leaf {
+    transition: none;
+  }
+}
+
+/* ── The logo ─────────────────────────────────────────────────────────── */
+
+/* The symbol stands in the middle of its box, wherever the menu is. */
+.bm-logo {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* The symbol is sized by this room. */
+  container-type: size;
+}
+
+/* Its shape is set where it is drawn (--a), and so is how much of the room's lesser side one of that shape takes (--w). */
+.bm-logo-mark {
+  display: block;
+  width: min(calc(var(--w) * 1cqmin), 74cqw, calc(74cqh * var(--a)));
+  height: auto;
+  overflow: visible;
+}
+
+/* Who it is, in the corner of the box. */
+.bm-said {
+  position: absolute;
+  bottom: 11px;
+  left: 13px;
+  max-width: calc(100% - 26px);
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+
+.bm-said b {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.bm-said span {
+  display: block;
+  opacity: 0.72;
+}
+
+/* ── The icon ─────────────────────────────────────────────────────────── */
+
+/* It has the whole of its box, which is its own colour gone grey; the drawing keeps its own room round it. */
+.bm-box[data-box="ico"] > .bm-art {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── The brands ───────────────────────────────────────────────────────── */
+
+/*
+ * The brands sit on top of the page, along its foot, as apps do on a home
+ * screen: no bar under them and no ground but the boxes that are there.
+ * Six at a time, in pages the browser scrolls and brings to rest on, with a
+ * dot for each page over them. The row the pages slide along is the whole
+ * width of the page, and so is each page: a brand that leaves goes all the
+ * way to the page's own edge, and that edge is the only one it is ever cut
+ * by. Only the icons and the dots take the pointer; between them and round
+ * them it is the boxes underneath that have it.
+ */
+.bm-dock {
+  position: absolute;
+  right: 0;
+  bottom: var(--bm-off);
+  left: 0;
+  z-index: 3;
+  height: var(--bm-dock);
+  pointer-events: none;
+  /* A page is sized by the row. */
+  container-type: size;
+}
+
+.bm-rail {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.bm-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* A page: six brands in the middle of a page as wide as the window. */
+.bm-page {
+  display: grid;
+  flex: 0 0 100%;
+  grid-template-columns: repeat(6, min(var(--bm-tile), 100cqw / 6));
+  align-content: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 8px 0;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+/* The page it opens on is in view from the first, where a browser can be told so; where not, Brandmaker.tsx puts it there. */
+.bm-page[data-open] {
+  scroll-initial-target: nearest;
+}
+
+.bm-tile {
+  display: block;
+  min-width: 0;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bm-tile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Where the keyboard is, a pale plate stands behind the icon. */
+.bm-plate {
+  fill: #fff;
+  opacity: 0;
+}
+
+.bm-tile:focus-visible {
+  outline: none;
+}
+
+.bm-tile:focus-visible .bm-plate {
+  opacity: 0.6;
+}
+
+/* The dot on one that is for sale. It is flat, as the icon under it is not. */
+.bm-sale-dot {
+  fill: var(--bm-sale);
+}
+
+/* And the dot under the one that is on: black, in a pale ring, so that it is a dot on a light box and a ring on a dark one. */
+.bm-lit {
+  fill: var(--bm-ink);
+  stroke: #fff;
+  stroke-width: 36;
+  paint-order: stroke;
+  opacity: 0;
+  scale: 0.3;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    opacity 0.2s,
+    scale 0.2s cubic-bezier(0.3, 0.75, 0.15, 1);
+}
+
+.bm-tile[data-on] .bm-lit {
+  opacity: 1;
+  scale: 1;
+}
+
+/* A dot for each page of them, over the row, where the dot under a brand never is: the same dot, smaller, and faint but for the page in view. */
+.bm-turns {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.bm-turn {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bm-ink);
+  box-shadow: 0 0 0 1.5px #fff;
+  opacity: 0.3;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* More to press than there is to see. */
+.bm-turn::before {
+  content: "";
+  position: absolute;
+  inset: -5px -4px;
+}
+
+.bm-turn[aria-current] {
+  opacity: 1;
+}
+
+.bm-turn:focus-visible {
+  outline: 2px solid var(--bm-sale);
+  outline-offset: 3px;
+}
+
+/* The arrows: two blocks, one over the other, at the end of the row, in the corner of the page. They are over the brands, which pass under them on their way off it. */
+.bm-stepper {
+  position: absolute;
+  right: var(--bm-off);
+  bottom: var(--bm-off);
+  z-index: 4;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: var(--bm-stepper);
+  height: var(--bm-dock);
+}
+
+.bm-step {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24%;
+  background: var(--bm-ink);
+  color: #fff;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bm-step:hover {
+  background: #2a2a2a;
+}
+
+.bm-step:focus-visible {
+  outline: 2px solid var(--bm-sale);
+  outline-offset: 2px;
+}
+
+/* The arrow is drawn pointing on, and stood on end: down for what comes next, up for what came before. */
+.bm-step svg {
+  display: block;
+  width: 60%;
+  height: 60%;
+  rotate: 90deg;
+}
+
+.bm-step[data-way="back"] svg {
+  rotate: -90deg;
+}
+
+.bm-step path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 12;
+}
+
+/* ── The case ─────────────────────────────────────────────────────────── */
+
+/*
+ * A plain field, the floor the objects stand on, with the palette in the
+ * middle of it as a stone is in its case: room all round, and nowhere
+ * touching the sides. It is the middle of the whole field; the brands along
+ * the foot of the page may lie over the foot of the field, and the palette
+ * is never so tall as to come down to them.
+ */
+.bm-case {
+  --bm-box: var(--bm-floor);
+}
+
+.bm-case-in {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+/* ── For sale ─────────────────────────────────────────────────────────── */
+
+/*
+ * The store's one button, in the box under the logo, where a shipped brand
+ * shows its name. The box is the button, and white; what is drawn in it is a pill that the
+ * pointer turns solid (Brandmaker.tsx). It does nothing yet.
+ */
+.bm-sale {
+  --bm-box: #fff;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font-family: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The box, less what the brands lie over: the button is drawn in the middle of that. */
+.bm-sale-in {
+  position: absolute;
+  inset: 0 0 var(--bm-under) 0;
+  display: block;
+}
+
+.bm-sale svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bm-sale text {
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.bm-sale:focus-visible {
+  outline: 1px solid var(--bm-sale);
+  outline-offset: -5px;
+}
+
+/* ── The deck ─────────────────────────────────────────────────────────── */
+
+.bm-sheet,
+.bm-mid {
+  position: absolute;
+  inset: 0;
+}
+
+.bm-mid {
+  display: grid;
+  place-items: center;
+}
+
+/* The name under the logo keeps to its box less what the brands lie over, and is sized by that. */
+.bm-box[data-box="nam"] > .bm-sheet {
+  bottom: var(--bm-under);
+  container-type: size;
+}
+
+.bm-name {
+  margin: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bm-name span {
+  position: relative;
+  display: block;
+}
+
+/* Its width and its shape are set where it is drawn, from the mark's own. */
+.bm-mid-mark {
+  display: block;
+  height: auto;
+  overflow: visible;
+}
+
+/* The small print in the corners of a slide. */
+.bm-fine {
+  position: absolute;
+  bottom: max(9px, 3.4cqw);
+  margin: 0;
+  font-size: max(8.5px, 1.9cqw);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.bm-fine[data-at="bl"] {
+  left: max(10px, 3.6cqw);
+}
+
+.bm-fine[data-at="br"] {
+  right: max(10px, 3.6cqw);
+}
+
+.bm-chart-h {
+  position: absolute;
+  top: max(10px, 3.6cqw);
+  left: max(10px, 3.6cqw);
+  margin: 0;
+  font-size: max(11px, 3.3cqw);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+/* Three pairs of bars, standing on one line a fifth of the way up. */
+.bm-bars {
+  position: absolute;
+  bottom: 22%;
+  left: 21.5%;
+  display: flex;
+  align-items: flex-end;
+  gap: 8.2cqw;
+  width: 57%;
+  height: 45%;
+}
+
+.bm-pair {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+  height: 100%;
+}
+
+.bm-pair i {
+  display: block;
+  flex: 1 1 0;
+}
+
+.bm-pair span {
+  position: absolute;
+  top: calc(100% + max(4px, 1.3cqw));
+  left: 0;
+  font-size: max(7.5px, 1.6cqw);
+  font-weight: 500;
+  line-height: 1;
+  opacity: 0.7;
+}
+
+/* ── The profile ──────────────────────────────────────────────────────── */
+
+/*
+ * Set in hundredths of the box's width, or of rather less than its height
+ * where the box is short. The banner has whatever height the rest leaves.
+ */
+.bm-box[data-box="pro"] {
+  --u: min(1cqw, 1.06cqh);
+  display: flex;
+  flex-direction: column;
+  color: #111;
+}
+
+.bm-banner {
+  position: relative;
+  flex: none;
+  height: max(32cqh, 100cqh - 92 * var(--u));
+  overflow: hidden;
+}
+
+.bm-who {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 calc(7 * var(--u));
+}
+
+.bm-face {
+  display: block;
+  border-radius: 50%;
+}
+
+.bm-who > .bm-face {
+  position: relative;
+  width: calc(27 * var(--u));
+  height: calc(27 * var(--u));
+  margin-top: calc(-13.5 * var(--u));
+  box-shadow: 0 0 0 calc(1.1 * var(--u)) #fff;
+}
+
+.bm-follow {
+  position: absolute;
+  top: calc(3.6 * var(--u));
+  right: calc(7 * var(--u));
+  width: calc(26 * var(--u));
+  height: calc(6.6 * var(--u));
+  border-radius: 99px;
+  background: #d9d9d9;
+}
+
+.bm-who-name {
+  margin: calc(3.4 * var(--u)) 0 0;
+  overflow: hidden;
+  font-size: calc(6.2 * var(--u));
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Who else made it, where a profile says what it is. */
+.bm-who-by {
+  margin: calc(1 * var(--u)) 0 0;
+  overflow: hidden;
+  font-size: calc(3.6 * var(--u));
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-who-count {
+  margin: calc(1.6 * var(--u)) 0 0;
+  color: #8c8c8c;
+  font-size: calc(3.3 * var(--u));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.bm-who-count span {
+  margin-left: calc(4 * var(--u));
+}
+
+.bm-posts {
+  margin: calc(4 * var(--u)) 0 0;
+  padding: 0;
+  border-top: 1px solid #dcdcdc;
+  list-style: none;
+}
+
+.bm-post {
+  display: grid;
+  grid-template-columns: calc(11 * var(--u)) minmax(0, 1fr);
+  column-gap: calc(3.2 * var(--u));
+  align-content: center;
+  padding: calc(3.6 * var(--u)) 0;
+  border-bottom: 1px solid #ececec;
+}
+
+.bm-post .bm-face {
+  grid-row: 1 / span 2;
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+}
+
+.bm-post p {
+  margin: 0;
+  overflow: hidden;
+  font-size: calc(3.5 * var(--u));
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bm-post-by b {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.bm-post-by span {
+  color: #8c8c8c;
+}
+
+.bm-post-says {
+  color: #333;
+}
+
+.bm-post .bm-post-bars {
+  display: grid;
+  gap: calc(1.4 * var(--u));
+  padding-top: calc(1.4 * var(--u));
+}
+
+.bm-post-bars i {
+  display: block;
+  height: calc(2 * var(--u));
+  border-radius: 99px;
+  background: #e8e8e8;
+}
+
+.bm-post-bars i + i {
+  width: 68%;
+}
+
+/* ── The palette ──────────────────────────────────────────────────────── */
+
+/*
+ * The palette: each colour a box of its own, with a thin gap between, the
+ * first two a row each and the rest sharing rows. It is square where the
+ * field has the room, and taller than it is wide where the field is narrow.
+ */
+.bm-jewel {
+  /* As tall as leaves it clear of the brands, with a little to spare, when it stands in the middle. */
+  --bm-clear: calc(100cqh - 2 * var(--bm-under) - 28px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(70cqw, 60cqh, var(--bm-clear));
+  height: min(60cqh, 125cqw, var(--bm-clear));
+  /* A colour that is opened asks how much room the palette has. */
+  container: bm-jewel / size;
+}
+
+.bm-pal-row {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  min-height: 0;
+}
+
+.bm-sw {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* In a short window a colour's box is short too, and where it has a name its number is let go. */
+.bm-sw {
+  container-type: size;
+}
+
+@container (max-height: 42px) {
+  .bm-sw-name {
+    padding-top: 6px;
+  }
+
+  .bm-sw-name span + .bm-sw-hex {
+    display: none;
+  }
+}
+
+/* A colour too narrow for its name goes without one. */
+@container (max-width: 58px) {
+  .bm-sw-name span {
+    display: none;
+  }
+}
+
+/* Opened, a colour takes the room it needs from the others. */
+.bm-pal-row[data-open] {
+  flex-grow: 2.6;
+}
+
+.bm-sw[data-open] {
+  flex-grow: 7;
+}
+
+/* And where the whole palette is no more room than that, it takes the whole palette. */
+@container bm-jewel (max-width: 215px) or (max-height: 215px) {
+  .bm-sw[data-open] {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+}
+
+/* The whole of a colour is the button that opens it; its name stays in its top corner. */
+.bm-sw-name {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.65625rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bm-sw-name span {
+  display: block;
+}
+
+/* Under a name, the number is the lesser of the two. */
+.bm-sw-name span + .bm-sw-hex {
+  opacity: 0.7;
+}
+
+/* Open, its number is below, to be typed over. */
+.bm-sw[data-open] .bm-sw-hex {
+  display: none;
+}
+
+.bm-sw-name:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -4px;
+}
+
+/* ── Controls ─────────────────────────────────────────────────────────── */
+
+/*
+ * A box's controls lie over a corner of it, on a patch of its own colour,
+ * and are there only while the pointer is in the box or the keyboard is in
+ * them. They are the figure's lettering and hairlines, in whatever reads on
+ * that colour.
+ */
+.bm-ctl,
+.bm-tune {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 9px;
+  align-items: center;
+  font-family: var(--sl-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.5625rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.bm-ctl {
+  position: absolute;
+  bottom: 7px;
+  left: 7px;
+  z-index: 2;
+  width: min(13.5rem, 100% - 14px);
+  padding: 8px 9px;
+  color: var(--bm-on, var(--bm-ink));
+  opacity: 0;
+  pointer-events: none;
+  isolation: isolate;
+}
+
+/* The patch has no edge: it is the box's colour, let run out into whatever is there. */
+.bm-ctl::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  z-index: -1;
+  background: var(--bm-box, #fff);
+  filter: blur(9px);
+  opacity: 0.94;
+}
+
+.bm-box:hover > .bm-ctl,
+.bm-box:has(> .bm-ctl :focus-visible) > .bm-ctl {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Where the brands lie over the foot of a box, its controls stand clear of them. */
+.bm-box[data-box="pat"] > .bm-ctl,
+.bm-box[data-box="nam"] > .bm-ctl {
+  bottom: calc(var(--bm-under) + 7px);
+}
+
+/* Where the foot of a slide is in use, its controls take the top. */
+.bm-box[data-box="cov"] > .bm-ctl {
+  top: 7px;
+  bottom: auto;
+}
+
+/* And where the left is in use too, by a title or by who it is, the top right. */
+.bm-box[data-box="cha"] > .bm-ctl,
+.bm-box[data-box="log"] > .bm-ctl {
+  top: 7px;
+  right: 7px;
+  bottom: auto;
+  left: auto;
+}
+
+.bm-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  /* Room for the ring of the one that is on. */
+  padding: 3px;
+}
+
+.bm-dot {
+  display: block;
+  flex: none;
+  width: 11px;
+  height: 11px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 32%, transparent);
+  color: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bm-dot[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 1.5px var(--bm-box, #fff),
+    0 0 0 2.75px currentColor;
+}
+
+.bm-dot:focus-visible,
+.bm-slide:focus-visible,
+.bm-hex:focus-visible,
+.bm-reset:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* A hairline and a dot on it. */
+.bm-slide {
+  display: block;
+  width: 100%;
+  height: 13px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  cursor: ew-resize;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bm-slide::-webkit-slider-runnable-track {
+  height: 1px;
+  background: currentColor;
+}
+
+.bm-slide::-webkit-slider-thumb {
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: currentColor;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bm-slide::-moz-range-track {
+  height: 1px;
+  background: currentColor;
+}
+
+.bm-slide::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* An open colour's own controls, along its foot, in whatever reads on it. */
+.bm-tune {
+  position: absolute;
+  right: 10px;
+  bottom: 9px;
+  left: 10px;
+  z-index: 1;
+  gap: 4px 9px;
+  max-width: 12rem;
+}
+
+.bm-hex {
+  width: 5.5em;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bm-reset {
+  position: absolute;
+  right: 11px;
+  bottom: calc(var(--bm-under) + 10px);
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--bm-ink);
+  font-family: var(--sl-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.5625rem;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ── A phone ──────────────────────────────────────────────────────────── */
+
+/*
+ * No room to hold it all still, and nothing to turn: everything goes down
+ * the window in one column, each box in its own shape, and the menu's card
+ * goes up with it. The card lies on the pattern, as it does everywhere;
+ * then the logo, the name or For Sale, the brands, the palette, and every
+ * other box there is. The brands are a row of the column here, on the page
+ * itself, three across and two down to a page. A box is sized by what it is
+ * in, not by what is in it, so each row is given its height outright, as a
+ * share of the window's width.
+ */
+@media (max-width: 640px) {
+  .bm {
+    /* The card stands 10px off the corner here (site/corner.css). */
+    --bm-menu-h: 430px;
+    /* The brands lie over no box here. */
+    --bm-under: 0px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .bm-fig {
+    position: relative;
+    inset: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: calc(var(--bm-menu-h) + 26vw) 78vw 46vw calc(66.667vw + 36px) 75vw 100vw 80vw 84vw 56.25vw 56.25vw;
+    grid-template-areas:
+      "pat pat"
+      "log log"
+      "sal sal"
+      "nav nav"
+      "pal pal"
+      "ico ico"
+      "shi shi"
+      "pho pro"
+      "cov cov"
+      "cha cha";
+    align-content: start;
+  }
+
+  /* The places are no longer places: their boxes are the column's own, all of them at once. */
+  .bm-cell,
+  .bm-leaf {
+    display: contents;
+  }
+
+  .bm-leaf > .bm-box {
+    position: relative;
+    inset: auto;
+  }
+
+  .bm-dock {
+    position: relative;
+    inset: auto;
+    grid-area: nav;
+    height: auto;
+    pointer-events: auto;
+  }
+
+  .bm-page {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 24px 0 12px;
+  }
+
+  .bm-turns {
+    top: 9px;
+  }
+
+  /* Nothing is turned here. */
+  .bm-stepper {
+    display: none;
+  }
+
+  .bm-jewel {
+    width: 78cqw;
+    height: 74cqh;
+  }
+}

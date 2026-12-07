@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An idea for the store: three pyramids making a triangle. From "pre-brand-ideas.ai", the last of the row of six. Made by tools/brandmaker-art.py (fbea5847). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 864.36 1000">
+<path d="M 864.36 500.01 L 431.35 250 L 431.35 750 Z" fill="#231f20"/>
+<path d="M 433.01 250.01 L 0 0 L 0 500.01 Z" fill="#231f20"/>
+<path d="M 433.01 750 L 0 500.01 L 0 1000 Z" fill="#231f20"/>
+<path d="M 433.01 750 L 119 736.57 L 0 1000 Z" fill="#525252"/>
+<path d="M 864.36 499.99 L 550.34 486.57 L 431.35 750 Z" fill="#525252"/>
+<path d="M 433.01 250.01 L 119 236.57 L 0 500.01 Z" fill="#525252"/>
+<path d="M 0 499.99 L 119 736.57 L 0 1000 Z" fill="#00948e"/>
+<path d="M 431.35 250.01 L 550.34 486.56 L 431.35 750 Z" fill="#00948e"/>
+<path d="M 0 0 L 118.99 236.57 L 0 500.01 Z" fill="#00948e"/>
+</svg>

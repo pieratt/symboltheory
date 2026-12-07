@@ -1,0 +1,394 @@
+{
+  "brands": {
+    "caldera": {
+      "drafts": [
+        {
+          "file": "caldera-1.jpg",
+          "prompt": "Wide-angle photograph from a volcanic caldera's rim, dark ash slopes falling away into a vast bowl, a single molten lava thread glowing deep below at the valley floor. Overcast ash-grey sky, faint white steam drifting at the edges. Shot on 24mm lens, empty quiet center for overlay, dramatic scale toward the horizon, fine film grain, natural dusk light.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:03:44.277Z"
+        },
+        {
+          "file": "caldera-2.jpg",
+          "prompt": "Wide-angle photograph from a volcanic caldera's rim, dark ash slopes falling away into a vast bowl, a single molten lava thread glowing deep below at the valley floor. Overcast ash-grey sky, faint white steam drifting at the edges. Shot on 24mm lens, empty quiet center for overlay, dramatic scale toward the horizon, fine film grain, natural dusk light.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:07:17.120Z"
+        }
+      ],
+      "brief": {
+        "about": "Infrastructure for launching blockchains: a chain of chains.",
+        "picture": "A volcanic caldera seen from its rim, black ash slopes, a thread of lava far below.",
+        "feel": "Ash grey with one streak of red."
+      },
+      "prompt": "Wide-angle photograph from a volcanic caldera's rim, dark ash slopes falling away into a vast bowl, a single molten lava thread glowing deep below at the valley floor. Overcast ash-grey sky, faint white steam drifting at the edges. Shot on 24mm lens, empty quiet center for overlay, dramatic scale toward the horizon, fine film grain, natural dusk light."
+    },
+    "electric-objects": {
+      "drafts": [
+        {
+          "file": "electric-objects-1.jpg",
+          "prompt": "Wide-angle photograph of a quiet living room at blue hour: a bare white wall filling the left frame, the soft edge of a sofa entering from bottom right, a leafy plant casting a long plum-tinted shadow across worn floorboards. One warm lamp glows faintly off-center, its red-orange light meeting cool blue dusk through a window. Natural grain, 35mm lens, negative space dominant, no figures.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:25.112Z"
+        }
+      ],
+      "brief": {
+        "about": "A screen for the wall that shows digital art at home.",
+        "picture": "A quiet living room at dusk: a bare wall, the edge of a sofa, a plant, a long shadow.",
+        "feel": "Blue hour, plum shadows, one warm lamp."
+      },
+      "prompt": "Wide-angle photograph of a quiet living room at blue hour: a bare white wall filling the left frame, the soft edge of a sofa entering from bottom right, a leafy plant casting a long plum-tinted shadow across worn floorboards. One warm lamp glows faintly off-center, its red-orange light meeting cool blue dusk through a window. Natural grain, 35mm lens, negative space dominant, no figures."
+    },
+    "this": {
+      "drafts": [
+        {
+          "file": "this-1.jpg",
+          "prompt": "A wide, overcast morning scene: a wooden reading table beside a tall window, a folded newspaper pushed to the left edge, a half-full coffee cup cooling near the right, reading glasses resting atop stacked papers. Soft diffused daylight falls across the table, paper whites and warm ink blacks in the newsprint grain. Shot on 50mm film, shallow depth, quiet empty center, true photographic texture.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:26.824Z"
+        }
+      ],
+      "brief": {
+        "about": "A social network for The Atlantic where each person shares one link a day.",
+        "picture": "A reading table by a window: a folded newspaper, a cup of coffee, reading glasses.",
+        "feel": "Overcast, paper whites and warm ink blacks."
+      },
+      "prompt": "A wide, overcast morning scene: a wooden reading table beside a tall window, a folded newspaper pushed to the left edge, a half-full coffee cup cooling near the right, reading glasses resting atop stacked papers. Soft diffused daylight falls across the table, paper whites and warm ink blacks in the newsprint grain. Shot on 50mm film, shallow depth, quiet empty center, true photographic texture."
+    },
+    "listen-public": {
+      "drafts": [
+        {
+          "file": "listen-public-1.jpg",
+          "prompt": "Wide-angle photograph of an empty small-town council chamber, rows of worn wooden seats flanking a quiet center aisle, a raised dais at the far edge with a single microphone catching cool morning light. Tall windows cast pale blue beams across the floor, dust floating in the air. Faint red exit sign glows at the margin. 35mm lens, soft natural grain, frame left open and still at center.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:25.930Z"
+        }
+      ],
+      "brief": {
+        "about": "Software that listens to public meetings so anyone can monitor their government.",
+        "picture": "An empty small-town council chamber: rows of wooden seats, a dais, one microphone.",
+        "feel": "Morning light through tall windows. Civic and calm, a little blue."
+      },
+      "prompt": "Wide-angle photograph of an empty small-town council chamber, rows of worn wooden seats flanking a quiet center aisle, a raised dais at the far edge with a single microphone catching cool morning light. Tall windows cast pale blue beams across the floor, dust floating in the air. Faint red exit sign glows at the margin. 35mm lens, soft natural grain, frame left open and still at center."
+    },
+    "symbol": {
+      "drafts": [
+        {
+          "file": "symbol-1.jpg",
+          "prompt": "Wide shot of a single weathered standing stone on a vast cracked salt flat, horizon perfectly level and set low in frame. Harsh overhead noon sun casts a short, razor-sharp black shadow beside the monolith. Stark white salt crust stretches to the edges, near-monochrome tones, minimal haze. Shot on medium format, 50mm lens, deep focus, empty quiet center.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:25.567Z"
+        }
+      ],
+      "brief": {
+        "about": "A studio that makes symbols for companies.",
+        "picture": "One standing stone on an empty salt flat, the horizon dead level.",
+        "feel": "High noon, hard shadow, almost black and white."
+      },
+      "prompt": "Wide shot of a single weathered standing stone on a vast cracked salt flat, horizon perfectly level and set low in frame. Harsh overhead noon sun casts a short, razor-sharp black shadow beside the monolith. Stark white salt crust stretches to the edges, near-monochrome tones, minimal haze. Shot on medium format, 50mm lens, deep focus, empty quiet center."
+    },
+    "svpply": {
+      "drafts": [
+        {
+          "file": "svpply-1.jpg",
+          "prompt": "Overhead photograph of a white studio floor, hard directional light casting crisp black shadows, objects arranged in a sparse grid toward the frame's edges: a single sneaker, a folded leather jacket, a wristwatch, a slim black chair, each spaced apart with generous negative space. Center of frame left empty, pure white seamless backdrop. Shot on medium format, black and white film grain, high contrast monochrome, flat even studio strobe light, clinical and precise, no text, no people.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:33.626Z"
+        }
+      ],
+      "brief": {
+        "about": "A social network for collecting the products you want.",
+        "picture": "Objects laid out in a neat grid on a white studio floor, seen from above: sneakers, a chair, a watch, a jacket.",
+        "feel": "Black and white, hard studio light."
+      },
+      "prompt": "Overhead photograph of a white studio floor, hard directional light casting crisp black shadows, objects arranged in a sparse grid toward the frame's edges: a single sneaker, a folded leather jacket, a wristwatch, a slim black chair, each spaced apart with generous negative space. Center of frame left empty, pure white seamless backdrop. Shot on medium format, black and white film grain, high contrast monochrome, flat even studio strobe light, clinical and precise, no text, no people."
+    },
+    "zora": {
+      "drafts": [
+        {
+          "file": "zora-1.jpg",
+          "prompt": "Wide shot of a crowd at an open-air night festival, seen from behind, heads and raised hands silhouetted against drifting coloured smoke. Violet, cyan, and lime stage light rake across the haze, catching bokeh at the frame's edges while the centre stays dark and open. Shot on 35mm film, long exposure, grain visible, natural flare, no legible signage or screens anywhere.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:34.575Z"
+        }
+      ],
+      "brief": {
+        "about": "A marketplace for culture made onchain: art, music, moments.",
+        "picture": "A crowd at an open-air night festival seen from behind, coloured smoke and light over them.",
+        "feel": "Iridescent: violet, cyan and lime."
+      },
+      "prompt": "Wide shot of a crowd at an open-air night festival, seen from behind, heads and raised hands silhouetted against drifting coloured smoke. Violet, cyan, and lime stage light rake across the haze, catching bokeh at the frame's edges while the centre stays dark and open. Shot on 35mm film, long exposure, grain visible, natural flare, no legible signage or screens anywhere."
+    },
+    "dai": {
+      "drafts": [
+        {
+          "file": "dai-1.jpg",
+          "prompt": "Wide-angle photograph of a vast still lake at dawn, horizon perfectly level and set low in the frame, one small wooden boat resting near the edge of the composition. Soft golden sunrise light spreads across deep teal water, utterly glassy and undisturbed, with faint mist hovering above the surface. Centre frame remains calm, open, and empty. Shot on medium format, natural light, fine grain, serene symmetry, muted contrast, no people, no text.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:35.034Z"
+        }
+      ],
+      "brief": {
+        "about": "A stablecoin: steady digital money.",
+        "picture": "A wide still lake at dawn, the horizon perfectly level, one small boat.",
+        "feel": "Gold light on teal water. Nothing moves."
+      },
+      "prompt": "Wide-angle photograph of a vast still lake at dawn, horizon perfectly level and set low in the frame, one small wooden boat resting near the edge of the composition. Soft golden sunrise light spreads across deep teal water, utterly glassy and undisturbed, with faint mist hovering above the surface. Centre frame remains calm, open, and empty. Shot on medium format, natural light, fine grain, serene symmetry, muted contrast, no people, no text."
+    },
+    "pye": {
+      "drafts": [
+        {
+          "file": "pye-1.jpg",
+          "prompt": "Wide-angle photograph of terraced rice fields climbing a misty hillside at dusk, violet and deep purple light settling across the ascending tiers. Terraces curve toward both edges of the frame, vanishing into low-hanging fog near the top of the hill, with the hazy horizon glowing faintly magenta. A lone distant farmer walks a far path, small against the layered slopes. Shot on medium format film, soft natural light, quiet open center, fine grain, no text or signage.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:37.429Z"
+        }
+      ],
+      "brief": {
+        "about": "A platform for staking on Solana.",
+        "picture": "Terraced fields climbing a hillside into mist.",
+        "feel": "Dusk, violet and deep purple."
+      },
+      "prompt": "Wide-angle photograph of terraced rice fields climbing a misty hillside at dusk, violet and deep purple light settling across the ascending tiers. Terraces curve toward both edges of the frame, vanishing into low-hanging fog near the top of the hill, with the hazy horizon glowing faintly magenta. A lone distant farmer walks a far path, small against the layered slopes. Shot on medium format film, soft natural light, quiet open center, fine grain, no text or signage."
+    },
+    "new-sounds": {
+      "drafts": [
+        {
+          "file": "new-sounds-1.jpg",
+          "prompt": "Wide photograph through a studio window at night: a lone microphone on its stand catches soft pastel neon glow, pink and violet haze drifting across the glass with mint reflections, the New York skyline blurred beyond in bokeh lights. Empty foreground, shallow depth of field, 35mm lens, quiet negative space at center, a faint silhouette of a seated figure far to the edge, frame.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:41.342Z"
+        }
+      ],
+      "brief": {
+        "about": "A New York public radio show for new and unusual music.",
+        "picture": "A late-night radio studio seen through glass, a microphone, the city's lights beyond.",
+        "feel": "Pastel neon haze: pink, violet, mint."
+      },
+      "prompt": "Wide photograph through a studio window at night: a lone microphone on its stand catches soft pastel neon glow, pink and violet haze drifting across the glass with mint reflections, the New York skyline blurred beyond in bokeh lights. Empty foreground, shallow depth of field, 35mm lens, quiet negative space at center, a faint silhouette of a seated figure far to the edge, frame."
+    },
+    "hessian": {
+      "drafts": [
+        {
+          "file": "hessian-1.jpg",
+          "prompt": "Wide shot of a lone rider on horseback crossing a vast empty plain, seen from behind at a great distance, carrying a tall red and yellow banner snapping in the wind. Towering navy storm clouds dominate the upper frame, a shaft of amber light breaking through to strike the banner. Shot on a 35mm lens, low horizon, grain visible, epic and heraldic in mood.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:43.539Z"
+        }
+      ],
+      "brief": {
+        "about": "An invader, an ode, a brand for sale: heavy and heraldic.",
+        "picture": "A lone rider carrying a banner across a vast empty plain under a storm.",
+        "feel": "Red and yellow against navy. Epic."
+      },
+      "prompt": "Wide shot of a lone rider on horseback crossing a vast empty plain, seen from behind at a great distance, carrying a tall red and yellow banner snapping in the wind. Towering navy storm clouds dominate the upper frame, a shaft of amber light breaking through to strike the banner. Shot on a 35mm lens, low horizon, grain visible, epic and heraldic in mood."
+    },
+    "ten-thousand": {
+      "drafts": [
+        {
+          "file": "ten-thousand-1.jpg",
+          "prompt": "Black and white photograph of a lone runner on a straight desert road at first light, seen from behind and small in the frame, a long hard-edged shadow stretching toward the camera. Wide horizontal composition, open empty road and sky filling the center, mountains silhouetted far at the edge. Harsh low-angle sunlight, stark contrast, fine film grain, shot on 35mm with a wide lens, deep blacks and bright blown highlights.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:44.280Z"
+        }
+      ],
+      "brief": {
+        "about": "High performance techwear for athletes.",
+        "picture": "A runner alone on a desert road at first light, a long shadow behind.",
+        "feel": "Black and white, hard contrast, grit."
+      },
+      "prompt": "Black and white photograph of a lone runner on a straight desert road at first light, seen from behind and small in the frame, a long hard-edged shadow stretching toward the camera. Wide horizontal composition, open empty road and sky filling the center, mountains silhouetted far at the edge. Harsh low-angle sunlight, stark contrast, fine film grain, shot on 35mm with a wide lens, deep blacks and bright blown highlights."
+    },
+    "rolling-flowers": {
+      "drafts": [
+        {
+          "file": "rolling-flowers-1.jpg",
+          "prompt": "Wide shot of a wildflower meadow rolling toward a distant horizon, tall grasses and pale blossoms bending together as wind moves through them in visible waves. Soft overcast sky, pale and luminous, diffusing gentle light across muted greens, chartreuse, and deep mossy shadows at the field's edges. Shot on a 35mm lens, low angle, horizon set low, center left open and quiet, a single distant tree at the far edge.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:45.301Z"
+        }
+      ],
+      "brief": {
+        "about": "Peace on Earth, said with flowers.",
+        "picture": "A wildflower meadow rolling to the horizon, wind moving through it.",
+        "feel": "Soft greens under a pale sky."
+      },
+      "prompt": "Wide shot of a wildflower meadow rolling toward a distant horizon, tall grasses and pale blossoms bending together as wind moves through them in visible waves. Soft overcast sky, pale and luminous, diffusing gentle light across muted greens, chartreuse, and deep mossy shadows at the field's edges. Shot on a 35mm lens, low angle, horizon set low, center left open and quiet, a single distant tree at the far edge."
+    },
+    "library": {
+      "drafts": [
+        {
+          "file": "library-1.jpg",
+          "prompt": "Wide photograph of a long library reading room, oak tables flanking the quiet center, brass lamps glowing warm along the edges, tall shelves receding into soft shadow at the far end. Late afternoon light falls through high windows, catching dust and warming the wood to amber and umber tones. Shot on a 35mm lens, eye-level, empty foreground, a single distant figure seated near the shelves, unposed, natural grain, believable color, no text anywhere.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:50.618Z"
+        }
+      ],
+      "brief": {
+        "about": "Friends with libraries: a station for readers.",
+        "picture": "A long reading room: oak tables, lamps, tall shelves running away.",
+        "feel": "Warm paper and brown. Quiet."
+      },
+      "prompt": "Wide photograph of a long library reading room, oak tables flanking the quiet center, brass lamps glowing warm along the edges, tall shelves receding into soft shadow at the far end. Late afternoon light falls through high windows, catching dust and warming the wood to amber and umber tones. Shot on a 35mm lens, eye-level, empty foreground, a single distant figure seated near the shelves, unposed, natural grain, believable color, no text anywhere."
+    },
+    "good-damn": {
+      "drafts": [
+        {
+          "file": "good-damn-1.jpg",
+          "prompt": "Wide-angle photograph of a vast flat green field under a brilliant cyan sky, dominated by one enormous white cumulus cloud billowing at the frame's edge. Bright midday sun, crisp natural light, clean air clarity. Shot on 16mm lens, low horizon line leaving the center open and quiet, negative space in the sky. A tiny distant figure walks along the field's edge.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:51.959Z"
+        }
+      ],
+      "brief": {
+        "about": "A feed of good things only. It's not news.",
+        "picture": "One enormous white cumulus over a flat green field.",
+        "feel": "Cyan sky, bright, cheerful."
+      },
+      "prompt": "Wide-angle photograph of a vast flat green field under a brilliant cyan sky, dominated by one enormous white cumulus cloud billowing at the frame's edge. Bright midday sun, crisp natural light, clean air clarity. Shot on 16mm lens, low horizon line leaving the center open and quiet, negative space in the sky. A tiny distant figure walks along the field's edge."
+    },
+    "thanks-bud": {
+      "drafts": [
+        {
+          "file": "thanks-bud-1.jpg",
+          "prompt": "Wide-angle photograph of a weathered front doorstep in early morning sun, a bunch of red and pink ranunculus and peonies wrapped in paper resting off-center near the door's edge, long warm shadows stretching across worn stone. Soft golden light catches dew on petals; blurred porch railing and distant garden fill the quiet middle ground. Shot on 35mm film, shallow depth of field, framing open and airy.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:52.268Z"
+        }
+      ],
+      "brief": {
+        "about": "Flowers sent as a thank-you.",
+        "picture": "A bunch of red and pink flowers left on a doorstep in morning sun.",
+        "feel": "Red and pink, hot and happy."
+      },
+      "prompt": "Wide-angle photograph of a weathered front doorstep in early morning sun, a bunch of red and pink ranunculus and peonies wrapped in paper resting off-center near the door's edge, long warm shadows stretching across worn stone. Soft golden light catches dew on petals; blurred porch railing and distant garden fill the quiet middle ground. Shot on 35mm film, shallow depth of field, framing open and airy."
+    },
+    "artcorp": {
+      "drafts": [
+        {
+          "file": "artcorp-1.jpg",
+          "prompt": "Wide-angle photograph of a vast, empty white gallery hall, polished concrete floor reflecting cool daylight from unseen skylights above. On the far wall, small within the frame, hangs a single ultramarine canvas, its deep Yves blue glowing against white walls and soft gray shadows. Shot on a 24mm lens, symmetrical, quiet negative space, exacting cool light, fine photographic grain, no figures, no text.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:52.941Z"
+        }
+      ],
+      "brief": {
+        "about": "New art money: a company that funds and sells art.",
+        "picture": "A vast empty white gallery with one ultramarine canvas on the far wall.",
+        "feel": "Deep blue, white and grey. Cool and exact."
+      },
+      "prompt": "Wide-angle photograph of a vast, empty white gallery hall, polished concrete floor reflecting cool daylight from unseen skylights above. On the far wall, small within the frame, hangs a single ultramarine canvas, its deep Yves blue glowing against white walls and soft gray shadows. Shot on a 24mm lens, symmetrical, quiet negative space, exacting cool light, fine photographic grain, no figures, no text."
+    },
+    "you-always-look-good": {
+      "drafts": [
+        {
+          "file": "you-always-look-good-1.jpg",
+          "prompt": "A full-length freestanding mirror stands off-center in a sunlit, empty room, its wooden frame catching soft window light. Pale gray walls and bleached floorboards fill the quiet negative space, dust motes drifting in the beam. Shot on medium format film, 50mm lens, shallow depth of field, soft monochrome palette of white, black and grey, gentle flattering natural light, wide uncluttered composition.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:58.485Z"
+        }
+      ],
+      "brief": {
+        "about": "A mirror that only pays compliments.",
+        "picture": "A full-length mirror standing in an empty sunlit room.",
+        "feel": "Black, white and grey, flattering light."
+      },
+      "prompt": "A full-length freestanding mirror stands off-center in a sunlit, empty room, its wooden frame catching soft window light. Pale gray walls and bleached floorboards fill the quiet negative space, dust motes drifting in the beam. Shot on medium format film, 50mm lens, shallow depth of field, soft monochrome palette of white, black and grey, gentle flattering natural light, wide uncluttered composition."
+    },
+    "morning-grid": {
+      "drafts": [
+        {
+          "file": "morning-grid-1.jpg",
+          "prompt": "Wide-angle photograph from a high-rise window at sunrise, overlooking a city grid of streets and rooftops fading into hazy violet distance. A cup of coffee rests on the windowsill in the lower corner, steam catching the light. Sky blazes in orange, magenta and deep violet gradients, sun low on the horizon. Negative space fills the center; silhouetted buildings frame the edges. Shot on 24mm lens, soft natural grain, quiet empty middle.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:04:59.618Z"
+        }
+      ],
+      "brief": {
+        "about": "A personal dashboard: the day laid out each morning.",
+        "picture": "Sunrise over a city grid from a high window, a cup of coffee on the sill.",
+        "feel": "Orange, magenta and violet."
+      },
+      "prompt": "Wide-angle photograph from a high-rise window at sunrise, overlooking a city grid of streets and rooftops fading into hazy violet distance. A cup of coffee rests on the windowsill in the lower corner, steam catching the light. Sky blazes in orange, magenta and deep violet gradients, sun low on the horizon. Negative space fills the center; silhouetted buildings frame the edges. Shot on 24mm lens, soft natural grain, quiet empty middle."
+    },
+    "rosette": {
+      "drafts": [
+        {
+          "file": "rosette-1.jpg",
+          "prompt": "Black and white photograph of a vast sunflower field, countless blooms facing the camera, their dark centers scattered like seals across the frame. One sunflower in the near foreground rendered in crisp focus, petals bright white against deep ink shadow, the rest dissolving into soft grain. Bright overhead sun, hard contrast, wide-angle lens, low horizon, empty sky above, quiet center.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:05:00.631Z"
+        }
+      ],
+      "brief": {
+        "about": "A mark for sale: a rosette, a seal, a flower.",
+        "picture": "A field of sunflowers facing the camera, one of them sharp.",
+        "feel": "Black and white, bright sun."
+      },
+      "prompt": "Black and white photograph of a vast sunflower field, countless blooms facing the camera, their dark centers scattered like seals across the frame. One sunflower in the near foreground rendered in crisp focus, petals bright white against deep ink shadow, the rest dissolving into soft grain. Bright overhead sun, hard contrast, wide-angle lens, low horizon, empty sky above, quiet center."
+    },
+    "cluster": {
+      "drafts": [
+        {
+          "file": "cluster-1.jpg",
+          "prompt": "Wide-angle photograph of smooth river stones in varied greys and whites, gathered loosely in small clustered groups across pale, fine sand. Overcast midday light, soft and even, casting barely-there shadows. The stones thin out toward the edges of the frame, leaving the center open and quiet. Shot on a medium-format camera, shallow depth, fine natural grain, true tonal range, no text or markings.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:05:01.170Z"
+        }
+      ],
+      "brief": {
+        "about": "A mark for sale: a cluster of spheres.",
+        "picture": "Smooth river stones gathered on pale sand.",
+        "feel": "Soft greys, even light."
+      },
+      "prompt": "Wide-angle photograph of smooth river stones in varied greys and whites, gathered loosely in small clustered groups across pale, fine sand. Overcast midday light, soft and even, casting barely-there shadows. The stones thin out toward the edges of the frame, leaving the center open and quiet. Shot on a medium-format camera, shallow depth, fine natural grain, true tonal range, no text or markings."
+    },
+    "wave": {
+      "drafts": [
+        {
+          "file": "wave-1.jpg",
+          "prompt": "Black and white photograph shot from a high cliff edge, telephoto lens compressing a single long ocean swell rolling toward shore below. Overcast light renders the water as smooth, silvery-ink tonal gradients, foam catching bright white highlights. Wide horizontal framing keeps the swell's curve low and off-center, vast empty sky and flat sea occupying the quiet middle, fine film grain, no horizon clutter, meditative stillness.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:05:06.270Z"
+        }
+      ],
+      "brief": {
+        "about": "A mark for sale: a wave in a frame.",
+        "picture": "One long ocean swell rolling in, seen from a cliff.",
+        "feel": "Black and white, the water drawn smooth."
+      },
+      "prompt": "Black and white photograph shot from a high cliff edge, telephoto lens compressing a single long ocean swell rolling toward shore below. Overcast light renders the water as smooth, silvery-ink tonal gradients, foam catching bright white highlights. Wide horizontal framing keeps the swell's curve low and off-center, vast empty sky and flat sea occupying the quiet middle, fine film grain, no horizon clutter, meditative stillness."
+    },
+    "sunrise": {
+      "drafts": [
+        {
+          "file": "sunrise-1.jpg",
+          "prompt": "Wide-angle photograph of dawn breaking over a jagged mountain ridge, the sun's first rays fanning through thin drifting cloud in a full saturated spectrum: violet shadows along the peaks, bands of orange and red fire near the horizon, yellow light flaring upward into blue-green sky above. Shot on 24mm lens, low vantage point, empty foreground valley, negative space at center, crisp natural grain, no silhouetted figures.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:05:07.645Z"
+        }
+      ],
+      "brief": {
+        "about": "A mark for sale: a sun and its rays.",
+        "picture": "The sun breaking over a mountain ridge, rays fanning through thin cloud.",
+        "feel": "The whole spectrum, saturated."
+      },
+      "prompt": "Wide-angle photograph of dawn breaking over a jagged mountain ridge, the sun's first rays fanning through thin drifting cloud in a full saturated spectrum: violet shadows along the peaks, bands of orange and red fire near the horizon, yellow light flaring upward into blue-green sky above. Shot on 24mm lens, low vantage point, empty foreground valley, negative space at center, crisp natural grain, no silhouetted figures."
+    },
+    "pyramids": {
+      "drafts": [
+        {
+          "file": "pyramids-1.jpg",
+          "prompt": "Wide desert landscape at dawn, three pyramids silhouetted along a distant horizon line positioned toward the right edge of the frame, their triangular forms crisp against a deep teal sky. Pale grey sand stretches across the empty foreground, its texture catching flat, even light. A small caravan of camels and a distant figure walk in single file along the left margin, tiny against the vast space. Shot on a 35mm lens, level horizon centered low, wide negative space in the middle, fine natural grain, soft atmospheric haze near the pyramids, no text or marks anywhere.",
+          "model": "blackforestlabs/flux-3.1/fast/text-to-image",
+          "at": "2026-12-07T19:05:10.070Z"
+        }
+      ],
+      "brief": {
+        "about": "A mark for sale: three pyramids.",
+        "picture": "Three pyramids on a desert horizon, a caravan small in the foreground.",
+        "feel": "Teal sky, grey sand, level light."
+      },
+      "prompt": "Wide desert landscape at dawn, three pyramids silhouetted along a distant horizon line positioned toward the right edge of the frame, their triangular forms crisp against a deep teal sky. Pale grey sand stretches across the empty foreground, its texture catching flat, even light. A small caravan of camels and a distant figure walk in single file along the left margin, tiny against the vast space. Shot on a 35mm lens, level horizon centered low, wide negative space in the middle, fine natural grain, soft atmospheric haze near the pyramids, no text or marks anywhere."
+    }
+  }
+}

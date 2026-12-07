@@ -1,6 +1,6 @@
 /*
  * The builder sets its own type and colour inside .sb. The page under it only has to get out of the way:
- * nothing keeps a default margin or its own font, and the same ground lies behind it so no edge flashes white.
+ * nothing keeps a default margin or its own font, and the same white lies behind it so no edge shows another colour.
  * It is in a layer so the builder's own sheet always wins.
  */
 @layer reset {
@@ -21,7 +21,7 @@
   }
 
   body {
-    background: #dbd9d3;
+    background: #ffffff;
     color: #0b0b0b;
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
     font-size: 14px;

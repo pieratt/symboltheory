@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ten Thousand, the X under its bar. No drawing of it is left, only a picture (pieratt.com, public/img/pieratt-logo-tenthousand-a.jpg): drawn here to its measure there. Made by tools/brandmaker-art.py (9d123dee). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 730.19 1000">
+<path d="M 0 0 L 730.19 0 L 730.19 110.26 L 0 110.26 Z" fill="#000000"/>
+<path d="M 0 269.81 L 95.29 269.81 L 365.1 539.61 L 634.9 269.81 L 730.19 269.81 L 730.19 365.1 L 460.39 634.9 L 730.19 904.71 L 730.19 1000 L 634.9 1000 L 365.1 730.19 L 95.29 1000 L 0 1000 L 0 904.71 L 269.81 634.9 L 0 365.1 Z" fill="#000000"/>
+</svg>

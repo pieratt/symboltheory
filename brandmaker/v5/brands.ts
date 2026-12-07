@@ -1,0 +1,460 @@
+import { MARKS } from "./marks";
+
+/**
+ * A brand, as far as the things need one: a mark or two, a name, a palette,
+ * and which of the palette each thing is filled with and marked in.
+ *
+ * There is one of each brand, and its symbol and its name go on together:
+ * each thing says which of the two it wears. A brand whose name was never
+ * drawn has the one mark, and its name is set in type where a name goes.
+ *
+ * Nothing wears a colour of its own. A thing names two of the palette's
+ * colours by number, so a colour changed there changes wherever it is worn;
+ * and a mark, where it goes on as it was drawn, reads its colours from the
+ * palette the same way (`binds`).
+ *
+ * There are two shelves of twelve. SHIPPED is Ben's list, in his order.
+ * STORE is what is for sale: the Pre-Brand marks still unsold, then shapes
+ * off his board. Each brand is set by hand, to be edited.
+ */
+
+/** How a name is set where the brand sets it: the shirt, the cover, the phone. */
+export type Face = "grotesk" | "caps" | "roman" | "mono";
+
+/** One colour of a palette. Everything else points at it by its place in the list. */
+export type Token = { name?: string; hex: string };
+
+/**
+ * What one thing wears: the colour it is filled with (or two, running down),
+ * the colour it is marked and lettered in, whether the mark goes on as drawn
+ * or in that one ink, and which of the brand's marks it is: 1 the symbol,
+ * 2 the name as it is drawn.
+ */
+export type Wear = { ground: number | readonly [number, number]; on: number; draw: "ink" | "art"; mark: 1 | 2 };
+
+/**
+ * The things that wear something. `name` is the box that shows the name by
+ * itself. The profile has nothing of its own: its banner is the pattern and
+ * its face is the icon.
+ */
+export type Part = "icon" | "shirt" | "phone" | "cover" | "pattern" | "name";
+
+/** How the pattern is paced: how large a mark is (the picture is 1000 across), the room between marks as a share of that, and the turn of the whole. */
+export type Rhythm = { size: number; gap: number; angle: number };
+
+export type Brand = {
+  id: string;
+  /** Its marks, as MARKS has them: the symbol, then the name as it is drawn, where it was. */
+  marks: readonly string[];
+  /** Its name, as a profile gives it. */
+  name: string;
+  /** The name set large, a line at a time, for a brand whose name was never drawn. Without it a mark stands where the name would. */
+  lines?: readonly string[];
+  /** The name on one line, where that is not simply its lines with a space between. */
+  line?: string;
+  face: Face;
+  weight?: number;
+  /** Where it is found: its handle, or its address where the portfolio gives only that. */
+  handle?: string;
+  /** What it says for itself. */
+  says?: string;
+  /** Who else made it, where it is not Ben's alone, as it is to be read after its name. */
+  by?: string;
+  /** Whether it is for sale, as everything in the store is: a dot on its icon, and For Sale where a shipped brand shows its name. */
+  sale?: boolean;
+  palette: readonly Token[];
+  /** What each thing wears. */
+  wear: Readonly<Record<Part, Wear>>;
+  /** The slide with the bars on it: its ground, and the two colours of the bars. */
+  chart: { ground: number; bars: readonly [number, number] };
+  rhythm: Rhythm;
+  /** Which of the palette each colour of each of its marks reads, a list to a mark. */
+  binds: readonly (readonly number[])[];
+};
+
+/** The mark a thing wears: the one it asks for, or the symbol where the brand has no other. */
+export const markOf = (brand: Brand, wear: Wear) => brand.marks[wear.mark - 1] ?? brand.marks[0];
+
+const WHITE = "#ffffff";
+const BLACK = "#000000";
+
+/* ── Colour ───────────────────────────────────────────────────────────── */
+
+type Rgb = readonly [number, number, number];
+
+export function rgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export const toHex = ([r, g, b]: Rgb) =>
+  "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+
+/** How light a colour is, 0 to 1, as the eye has it. */
+export function light(hex: string) {
+  const [r, g, b] = rgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** White or black, whichever reads on it. Set a little toward white, as a printer would. */
+export const over = (hex: string) => (light(hex) > 0.36 ? BLACK : WHITE);
+
+/** How far apart two colours are, as plain distance. */
+export const apart = (a: string, b: string) => {
+  const [p, q] = [rgb(a), rgb(b)];
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+};
+
+export const mix = (a: string, b: string, t: number) => {
+  const [p, q] = [rgb(a), rgb(b)];
+  return toHex([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]);
+};
+
+const nearest = (palette: readonly Token[], hex: string) =>
+  palette.reduce((best, token, n) => (apart(token.hex, hex) < apart(palette[best].hex, hex) ? n : best), 0);
+
+/* ── Setting one ──────────────────────────────────────────────────────── */
+
+/** The mark in one ink (the second colour) on that ground. The third says which mark: 1 the symbol, as a rule, or 2 the name. */
+const ink = (ground: Wear["ground"], on: number, mark: 1 | 2 = 1): Wear => ({ ground, on, draw: "ink", mark });
+/** The mark as it was drawn, on that ground; the second colour is what anything beside it is lettered in. */
+const art = (ground: Wear["ground"], on: number, mark: 1 | 2 = 1): Wear => ({ ground, on, draw: "art", mark });
+
+const White: Token = { name: "White", hex: WHITE };
+const Black: Token = { name: "Black", hex: BLACK };
+
+/** Five marks or so across, rather more than half their size apart, straight. */
+const RHYTHM: Rhythm = { size: 128, gap: 0.56, angle: 0 };
+
+type Setting = Omit<Brand, "marks" | "binds" | "rhythm" | "wear"> & {
+  marks?: Brand["marks"];
+  rhythm?: Rhythm;
+  binds?: Brand["binds"];
+  /** The box of the name wears what the cover does, unless it is given something of its own. */
+  wear: Omit<Brand["wear"], "name"> & { name?: Wear };
+};
+
+/** Its marks are <id>-1 and, where there is one, <id>-2; and each of a mark's own colours reads the nearest colour of the palette, unless the brand says otherwise. */
+function brand(set: Setting): Brand {
+  const marks = set.marks ?? [`${set.id}-1`, `${set.id}-2`].filter((mark) => mark in MARKS);
+  const near = (mark: string) => MARKS[mark].slots.map(([hex]) => nearest(set.palette, hex));
+  return { rhythm: RHYTHM, ...set, marks, wear: { ...set.wear, name: set.wear.name ?? set.wear.cover }, binds: set.binds ?? marks.map(near) };
+}
+
+/** One that is for sale. */
+const sold = (set: Setting): Brand => brand({ ...set, sale: true });
+
+/* ── Shipped ──────────────────────────────────────────────────────────── */
+
+/**
+ * Ben's twelve, in his order. Each reads the same way: who it is, its
+ * palette, then what each thing wears:
+ *
+ *   ink(ground, mark colour)       the mark in one ink
+ *   art(ground, lettering colour)  the mark as it was drawn
+ *
+ * by the colours' places in the palette, counted from 0. A 2 at the end
+ * puts the name on the thing in place of the symbol.
+ *
+ * As they stand the icon, the pattern and the phone carry the symbol, and
+ * the shirt, the cover and the box of the name carry the name.
+ *
+ * What each says is the portfolio's line for it. The art is in brandmaker/art.
+ */
+export const SHIPPED: readonly Brand[] = [
+  brand({
+    id: "symbol",
+    name: "Symbol",
+    face: "caps",
+    palette: [White, Black],
+    wear: { icon: ink(0, 1), shirt: ink(1, 0, 2), phone: ink(0, 1), cover: ink(1, 0, 2), pattern: ink(0, 1), name: ink(0, 1, 2) },
+    chart: { ground: 0, bars: [1, 0] },
+    rhythm: { size: 92, gap: 1.1, angle: 0 },
+  }),
+  brand({
+    id: "listen-public",
+    name: "Listen Public",
+    face: "grotesk",
+    handle: "listenpublic.com",
+    says: "Monitor your government.",
+    palette: [White, { name: "Ink", hex: "#231f20" }, { name: "Blue", hex: "#1100ff" }, { name: "Red", hex: "#f71152" }],
+    wear: { icon: ink(2, 0), shirt: ink(0, 1, 2), phone: ink(0, 1), cover: ink(1, 0, 2), pattern: ink(3, 0), name: ink(2, 0, 2) },
+    chart: { ground: 0, bars: [2, 3] },
+  }),
+  brand({
+    id: "electric-objects",
+    name: "Electric Objects",
+    face: "roman",
+    says: "Ambient hardware for digital art.",
+    palette: [White, { name: "Plum", hex: "#301938" }, { name: "Red", hex: "#ff453a" }, { name: "Blue", hex: "#335fff" }],
+    wear: { icon: art(1, 0), shirt: art(0, 1, 2), phone: art(0, 1), cover: art(0, 1, 2), pattern: art(0, 1), name: ink(1, 0, 2) },
+    chart: { ground: 0, bars: [3, 2] },
+  }),
+  brand({
+    id: "this",
+    name: "This.",
+    face: "grotesk",
+    says: "This., a social network for The Atlantic.",
+    palette: [{ name: "Ink", hex: "#302b28" }, { name: "Paper", hex: "#ecede9" }, Black, White],
+    wear: { icon: art(0, 1), shirt: ink(1, 0, 2), phone: art(0, 1), cover: ink(1, 0, 2), pattern: art(0, 1), name: ink(0, 1, 2) },
+    chart: { ground: 1, bars: [0, 2] },
+  }),
+  brand({
+    id: "svpply",
+    name: "Svpply",
+    face: "roman",
+    says: "Fashion social network",
+    palette: [Black, White],
+    wear: { icon: ink(0, 1), shirt: ink(0, 1, 2), phone: ink(0, 1), cover: ink(1, 0, 2), pattern: ink(1, 0), name: ink(0, 1, 2) },
+    chart: { ground: 1, bars: [0, 1] },
+  }),
+  brand({
+    id: "zora",
+    name: "Zora",
+    face: "grotesk",
+    handle: "zora.co",
+    says: "Culture onchain.",
+    by: "with Joshua Kaplan",
+    palette: [White, Black, { hex: "#b845ff" }, { hex: "#46ccff" }, { hex: "#b8f457" }, { hex: "#a913dd" }, { hex: "#57ff7a" }, { hex: "#efee28" }],
+    wear: { icon: art(1, 0), shirt: art(0, 1, 2), phone: art(1, 0), cover: art(0, 1, 2), pattern: art(1, 0), name: art(0, 1, 2) },
+    chart: { ground: 0, bars: [1, 2] },
+  }),
+  brand({
+    id: "dai",
+    name: "DAI",
+    face: "grotesk",
+    handle: "makerdao.com",
+    says: "Symbol for DAI, stablecoin.",
+    palette: [White, Black, { name: "Yellow", hex: "#e6c645" }, { name: "Teal", hex: "#00c2b2" }],
+    wear: { icon: ink(2, 1), shirt: ink(1, 2), phone: art(0, 1, 2), cover: art(0, 1, 2), pattern: ink(2, 1), name: art(0, 1, 2) },
+    chart: { ground: 0, bars: [2, 3] },
+  }),
+  brand({
+    id: "pye",
+    name: "Pye",
+    face: "caps",
+    handle: "pye.fi",
+    says: "DeFi platform for Solana staking",
+    palette: [White, { name: "Ink", hex: "#17131b" }, { hex: "#9917fe" }, { hex: "#8f3fcb" }, { hex: "#d59eff" }, { hex: "#662d91" }, { hex: "#331647" }],
+    wear: { icon: art(1, 0), shirt: art(0, 1, 2), phone: art(1, 0), cover: art(0, 1, 2), pattern: art(1, 0), name: ink(2, 0, 2) },
+    chart: { ground: 0, bars: [1, 2] },
+  }),
+  brand({
+    id: "new-sounds",
+    name: "New Sounds",
+    face: "caps",
+    says: "WQXR’s New Sounds is a staple of NYC radio",
+    palette: [White, Black, { name: "Pink", hex: "#ff9efc" }, { name: "Violet", hex: "#b087fa" }, { name: "Blue", hex: "#4ad8ff" }, { name: "Mint", hex: "#96fad7" }],
+    wear: { icon: art(1, 0), shirt: art(0, 1, 2), phone: art(0, 1), cover: art(0, 1, 2), pattern: art(1, 0), name: ink(1, 0, 2) },
+    chart: { ground: 0, bars: [3, 2] },
+  }),
+  brand({
+    id: "hessian",
+    name: "Hessian",
+    face: "caps",
+    handle: "hessian.tv",
+    says: "An invader, an ode, a brand for sale.",
+    palette: [{ name: "Red", hex: "#df2528" }, { name: "Yellow", hex: "#f0dd1e" }, { name: "Navy", hex: "#241538" }, White],
+    wear: { icon: art(2, 3), shirt: art(3, 2, 2), phone: art(3, 2), cover: art(3, 2, 2), pattern: art(2, 3), name: ink(0, 3, 2) },
+    chart: { ground: 3, bars: [0, 2] },
+    rhythm: { size: 128, gap: 0.4, angle: 45 },
+  }),
+  brand({
+    id: "caldera",
+    name: "Caldera",
+    face: "grotesk",
+    handle: "caldera.xyz",
+    says: "Onchain chain of chains (sorry)",
+    palette: [{ name: "Red", hex: "#e02514" }, { name: "Ash", hex: "#1b2329" }, White],
+    wear: { icon: ink(0, 1), shirt: art(2, 1, 2), phone: ink(2, 0), cover: art(2, 1, 2), pattern: ink(1, 0), name: ink(1, 2, 2) },
+    chart: { ground: 2, bars: [0, 1] },
+  }),
+  brand({
+    id: "ten-thousand",
+    name: "Ten Thousand",
+    face: "caps",
+    handle: "tenthousand.cc",
+    says: "High performance techwear for athletes",
+    palette: [Black, White],
+    wear: { icon: ink(0, 1), shirt: ink(0, 1, 2), phone: ink(1, 0), cover: ink(1, 0, 2), pattern: ink(0, 1), name: ink(0, 1, 2) },
+    chart: { ground: 1, bars: [0, 1] },
+  }),
+];
+
+/* ── The store ────────────────────────────────────────────────────────── */
+
+/**
+ * As many again, none of them used yet, all of them for sale.
+ *
+ * First the seven still for sale on pre-brand.com, in the store's order, in
+ * the store's colours and by the store's names for them. Then five of the
+ * seven shapes on Ben's board (symboltheory_1a.ai), each by its name there
+ * and saying its three words; Star and Arch are the other two, and their
+ * marks are ready (star-1, arch-1).
+ *
+ * None has a name that was drawn, so each has the one mark, and its name is
+ * set in its face.
+ */
+export const STORE: readonly Brand[] = [
+  sold({
+    id: "rolling-flowers",
+    name: "Rolling Flowers",
+    lines: ["Rolling", "Flowers"],
+    face: "grotesk",
+    weight: 500,
+    handle: "@rollingflowers_",
+    says: "Peace on Earth",
+    by: "by Joshua Kaplan",
+    palette: [
+      { name: "Bone", hex: WHITE },
+      { name: "Moss", hex: "#182d30" },
+      { name: "Wind", hex: "#a2e0e0" },
+      { name: "Glade", hex: "#deffb7" },
+      { name: "Tree", hex: "#36a977" },
+    ],
+    wear: { icon: ink(2, 1), shirt: ink(3, 4), phone: ink(1, 2), cover: ink(1, 0), pattern: ink(4, 3) },
+    chart: { ground: 0, bars: [1, 4] },
+  }),
+  sold({
+    id: "library",
+    name: "LibraryFM",
+    lines: ["Libra", "ry·fm"],
+    line: "Library·fm",
+    face: "roman",
+    handle: "@libraryfm_",
+    says: "Friends with Libraries",
+    palette: [
+      White,
+      Black,
+      { name: "Le Guin", hex: "#e6e2dd" },
+      { name: "Burroughs", hex: "#c78349" },
+      { name: "Steinbeck", hex: "#69654d" },
+      { name: "Tidbeck", hex: "#888f8b" },
+    ],
+    wear: { icon: ink(1, 0), shirt: ink(1, 0), phone: ink(3, 1), cover: ink(1, 0), pattern: ink(2, 1) },
+    chart: { ground: 1, bars: [5, 2] },
+  }),
+  sold({
+    id: "good-damn",
+    name: "Good Damn!",
+    lines: ["Good", "Damn"],
+    face: "caps",
+    handle: "@gooddamn_",
+    says: "It’s Not News!",
+    palette: [Black, White, { name: "Sky", hex: "#00e1ff" }, { name: "Blue", hex: "#00b3ff" }],
+    wear: { icon: ink(1, 0), shirt: ink(0, 1), phone: ink(1, 0), cover: ink([2, 3], 1), pattern: ink(0, 1) },
+    chart: { ground: 1, bars: [2, 3] },
+  }),
+  sold({
+    id: "thanks-bud",
+    name: "Thanks Bud",
+    lines: ["Thanks", "Bud"],
+    face: "grotesk",
+    handle: "@thanks_delivery",
+    says: "Send Thanks",
+    palette: [{ name: "Red", hex: "#ff002b" }, White, { name: "Petal", hex: "#ff78e1" }, { name: "Blush", hex: "#f55696" }, Black],
+    wear: { icon: ink(0, 1), shirt: ink(0, 1), phone: ink(0, 1), cover: ink(0, 1), pattern: ink(0, 1) },
+    chart: { ground: 1, bars: [0, 2] },
+  }),
+  sold({
+    id: "artcorp",
+    name: "ArtCorp",
+    lines: ["ArtCorp"],
+    face: "grotesk",
+    handle: "@artcorpco",
+    says: "New Art Money",
+    palette: [{ name: "Yves", hex: "#181bc5" }, White, { name: "Gray", hex: "#c7c8c9" }],
+    wear: { icon: ink(0, 1), shirt: ink(0, 1), phone: ink(1, 0), cover: ink(0, 1), pattern: ink(0, 1) },
+    chart: { ground: 1, bars: [0, 2] },
+  }),
+  sold({
+    id: "you-always-look-good",
+    name: "You Always Look Good",
+    lines: ["You Always", "Look Good"],
+    face: "grotesk",
+    handle: "@yalgxyz",
+    says: "yalg.xyz",
+    palette: [White, Black, { name: "Gray", hex: "#d1d3d4" }],
+    wear: { icon: ink(1, 0), shirt: ink(1, 0), phone: ink(0, 1), cover: ink(1, 0), pattern: ink(1, 0) },
+    chart: { ground: 0, bars: [1, 2] },
+  }),
+  sold({
+    id: "morning-grid",
+    name: "Morning Grid",
+    lines: ["Morning", "Grid"],
+    face: "grotesk",
+    handle: "@morninggrid_",
+    says: "Personal Dashboard",
+    palette: [{ hex: "#ff4e08" }, { hex: "#9500a3" }, { hex: "#e02667" }, Black, White],
+    wear: { icon: ink(0, 1), shirt: ink(3, 0), phone: ink([1, 0], 4), cover: ink(1, 4), pattern: ink(1, 0) },
+    chart: { ground: 3, bars: [2, 0] },
+  }),
+  sold({
+    id: "maze",
+    name: "Maze",
+    lines: ["Maze"],
+    face: "grotesk",
+    says: "Maze. Explore. Civilize.",
+    palette: [White, Black],
+    wear: { icon: ink(0, 1), shirt: ink(1, 0), phone: ink(0, 1), cover: ink(1, 0), pattern: ink(0, 1) },
+    chart: { ground: 0, bars: [1, 0] },
+    rhythm: { size: 150, gap: 0.3, angle: 0 },
+  }),
+  sold({
+    id: "ship",
+    name: "Ship",
+    lines: ["Ship"],
+    face: "grotesk",
+    says: "Speed. Agility. Flight.",
+    palette: [White, { name: "Ink", hex: "#0b0b0b" }, { name: "Violet", hex: "#6b6bc7" }, { name: "Gray", hex: "#6d6e71" }],
+    wear: { icon: art(0, 1), shirt: art(0, 1), phone: ink(2, 0), cover: ink(1, 0), pattern: art(0, 1) },
+    chart: { ground: 0, bars: [2, 3] },
+  }),
+  sold({
+    id: "scribble",
+    name: "Scribble",
+    lines: ["Scribble"],
+    face: "grotesk",
+    says: "Express. Explore. Create.",
+    palette: [Black, White],
+    wear: { icon: ink(0, 1), shirt: ink(1, 0), phone: ink(0, 1), cover: ink(1, 0), pattern: ink(1, 0) },
+    chart: { ground: 1, bars: [0, 1] },
+  }),
+  sold({
+    id: "bloom",
+    name: "Bloom",
+    lines: ["Bloom"],
+    face: "grotesk",
+    says: "Grow. Spread. Thrive.",
+    palette: [White, Black],
+    wear: { icon: ink(0, 1), shirt: ink(0, 1), phone: ink(1, 0), cover: ink(0, 1), pattern: ink(0, 1) },
+    chart: { ground: 0, bars: [1, 0] },
+  }),
+  sold({
+    id: "balls",
+    name: "Balls",
+    lines: ["Balls"],
+    face: "grotesk",
+    says: "Create. Fun. Bounce.",
+    palette: [Black, White],
+    wear: { icon: ink(0, 1), shirt: ink(0, 1), phone: ink(0, 1), cover: ink(1, 0), pattern: ink(0, 1) },
+    chart: { ground: 1, bars: [0, 1] },
+    rhythm: { size: 110, gap: 0.5, angle: 45 },
+  }),
+];
+
+/* ── The shelves ──────────────────────────────────────────────────────── */
+
+export type Shelf = "store" | "shipped";
+
+/** The two shelves, in the order of their buttons, by the names on the buttons. */
+export const SHELVES: readonly { id: Shelf; name: string; brands: readonly Brand[] }[] = [
+  { id: "store", name: "Pre-Brand", brands: STORE },
+  { id: "shipped", name: "Shipped", brands: SHIPPED },
+];
+
+/** Every brand, the shipped ones first. */
+export const BRANDS: readonly Brand[] = [...SHIPPED, ...STORE];

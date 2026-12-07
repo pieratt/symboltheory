@@ -1,0 +1,197 @@
+/**
+ * The rows of the corner, in order. Each is a piece of Symboltheory, numbered
+ * from 1 as listed. The same list stands in the corner of every page.
+ *
+ * A piece with an `href` has a page of its own, and its tag is the way there.
+ * One without is only read in the corner: `text` is what there is to read.
+ */
+export type Piece = {
+  id: string;
+  title: string;
+  /** The tag at the right of the row. "open" and "sponsor" are buttons; the others only say when. */
+  state: "open" | "sponsor" | "spring" | "draft";
+  href?: string;
+  /** When the piece last changed. Open pieces stand newest first in the corner. */
+  date?: string;
+  /** For a page: one line, read in the corner of the other pages. */
+  line?: string;
+  /** A few short paragraphs: what is read in the row, and large in the reader. */
+  text?: readonly string[];
+};
+
+export const PIECES = [
+  {
+    id: "economics",
+    title: "Symbolic Value",
+    state: "open",
+    href: "/",
+    date: "2026-12-07",
+    line: "The economics of symbols.",
+    text: [
+      "There are far fewer symbols than there are meanings, though anything can become one. Symbols can be made, but they are much harder to make than meaning is, and that is why they are valuable. A single symbol can carry meaning without limit.",
+      "Anyone can create meaning. Few can create a symbol.",
+      "A symbol is a finite form with an indefinite capacity for meaning. It stands between one ideal and the many things that take their meaning from it.",
+      "One cube, opened: semantics, symbols, idol, ideal. Above it the source of good. Below it, you.",
+    ],
+  },
+  {
+    id: "natural-symbols",
+    title: "The Nature of Symbols",
+    state: "open",
+    href: "/natural-symbols",
+    date: "2026-12-06",
+    line: "A dot, a symbol, a block.",
+    text: [
+      "Take a dot, pull it apart into a symbol, and pull the symbol out into a block.",
+      "Each shape has a nature of its own, and a merge inherits it: ships fly, saws cut, blooms stay one figure.",
+    ],
+  },
+  {
+    id: "taste",
+    title: "The Hard Problem of Aesthetics, a Measurable Definition of Taste",
+    state: "sponsor",
+    text: [
+      "Methods for assigning defensible number values to any object or context, in an attempt to turn taste into training data.",
+    ],
+  },
+  {
+    id: "binary",
+    title: "Unconscious Binary & the Christian Zodiac",
+    state: "spring",
+    text: [
+      "The I Ching has 64 hexagrams, Ifá 256 odù, geomancy 16 figures, Braille 64 cells. Why symbol systems that share nothing else count in twos.",
+    ],
+  },
+  {
+    id: "st-george",
+    title: "St George and the Dragon v. the Yin Yang",
+    state: "spring",
+    text: [
+      "A comparative study of the parallels and points of difference between St George and the Dragon and the eastern Yin Yang symbol.",
+    ],
+  },
+  { id: "raised-by-logos", title: "Raised by Logos", state: "draft" },
+  { id: "dangerous-symbols", title: "Dangerous Symbols", state: "draft" },
+  {
+    id: "kill-your-darlings",
+    title: "Kill Your Darlings",
+    state: "open",
+    href: "/kill-your-darlings",
+    date: "2026-12-05",
+    line: "A shooter made of the logos that did not make it.",
+    text: [
+      "A shooter made of the logos that did not make it. Each sketch is drawn from its own vector paths, hit on its real outline, and broken along its own shapes.",
+      "Nine bosses, three rounds. The dead pile up in the corner as proof of work.",
+    ],
+  },
+  {
+    id: "brandmaker",
+    title: "Brandmaker",
+    state: "open",
+    href: "/brandmaker",
+    date: "2026-12-05",
+    line: "One shirt, one phone, any brand.",
+    text: [
+      "One shirt, one phone, any brand. Pick an icon and the things put it on.",
+    ],
+  },
+] as const satisfies readonly Piece[];
+
+export type PageId = Extract<(typeof PIECES)[number], { href: string }>["id"];
+
+/** What the tag of each state reads. */
+export const STATES: Record<Piece["state"], string> = {
+  open: "Open",
+  sponsor: "Sponsor",
+  spring: "Spring",
+  draft: "Draft",
+};
+
+/** The name, on the pill, and before each piece's number. */
+export const HEADLINE = "Symboltheory";
+
+export const AUTHOR = "Ben Pieratt";
+
+/** The four boxes along the top. Info opens in the corner; the rest go out. */
+export const LINKS = {
+  x: "https://x.com/pieratt",
+  ig: "https://www.instagram.com/pieratt",
+  email: "ben@pieratt.com",
+  work: "https://pieratt.com",
+};
+
+export const INFO = [
+  "Research and identity practice of Ben Pieratt.",
+  "Symbolic Logic is also a working practice. Ben Pieratt has made names and marks for founders since 2004, among them the symbol on Dai, a currency with billions in circulation, and the name of Oscar, a health insurer that went public.",
+];
+
+/**
+ * `note` is the log's title. `summary` is a short commentary read beneath it,
+ * signed: `by` is whose hand (a model's name and number, when it is a
+ * model's) and `at` is when it was written.
+ */
+export type Sketch = { date: string; note: string; id?: string; raw?: string; summary?: string; by?: string; at?: string };
+
+/**
+ * Dated drafts of each piece, oldest first, by the piece's id: what there is
+ * to look at of how it was made. One with an `id` opens in the viewer at
+ * /sketches/<piece>/<id>, which frames `raw`, the fossil itself — the draft
+ * as it stood, kept with no corner of its own, so the corner never moves
+ * while stepping through drafts. A line without an `id` is only a record.
+ * Each line here is one entry, for tools/game-corner.py, with its fields in
+ * the order of the type above.
+ */
+export const SKETCHES: Record<string, Sketch[]> = {
+  economics: [
+    { date: "2026-12-02", note: "v1, the stacked version", id: "v1", raw: "/sketches/symbolic-value-v1" },
+    { date: "2026-12-05", note: "Map v1, four rooms and nine notes", id: "map-v1", raw: "/sketches/map-v1" },
+    { date: "2026-12-07", note: "Map v2, one cube, opened", id: "map-v2", raw: "/sketches/map-v2" },
+    { date: "2026-12-07", note: "The shoe", id: "shoe", raw: "/sketches/symbolic-value-v2" },
+  ],
+  "kill-your-darlings": [
+    { date: "2026-12-03", note: "v1", id: "v1", raw: "/sketches/kill-your-darlings/v1.html" },
+    { date: "2026-12-04", note: "v2", id: "v2", raw: "/sketches/kill-your-darlings/v2.html" },
+    { date: "2026-12-04", note: "v3", id: "v3", raw: "/sketches/kill-your-darlings/v3.html" },
+  ],
+  brandmaker: [
+    { date: "2026-12-05", note: "v1", id: "v1", raw: "/sketches/brandmaker-v1" },
+    { date: "2026-12-05", note: "v2", id: "v2", raw: "/sketches/brandmaker-v2" },
+    { date: "2026-12-05", note: "v3", id: "v3", raw: "/sketches/brandmaker-v3" },
+    { date: "2026-12-06", note: "v4", id: "v4", raw: "/sketches/brandmaker-v4" },
+    { date: "2026-12-06", note: "v5", id: "v5", raw: "/sketches/brandmaker-v5", summary: "v4 took his note, two states per brand, to mean symbol and name, and showed every brand twice; Ben saw repeats. v5 folds the two into one presentation, one icon a brand, and adds what he asked for next: a second shelf, the store, twelve marks for sale beside his twelve that shipped. A blue dot and one box are all that tell the shelves apart, and that is the finding. The same shirt, phone and deck carry a brand that had a client and a shape that never had a name, and wear them equally well. Five of the store's twelve are only shapes off his board with a word set under them. Either the thesis holds or the test is too easy. The most worked thing here is a For Sale button that does nothing.", by: "Claude Fable 5.2", at: "2026-12-06 17:34 CST" },
+    { date: "2026-12-06", note: "v6", id: "v6", raw: "/sketches/brandmaker-v6", summary: "v5's store was five marks short and I filled it from the builder: shapes off Ben's board, redrawn for our own tool. He called them no good and handed me a sheet of his sketches. v6 is that swap and nothing else: five of his ten ideas, cut from the file as he drew them, the other five waiting. The page did not have to change, which is the uncomfortable part. The shirt and the phone wore the rejected five exactly as well as these. So the Brandmaker can dress anything and cannot tell what deserves it; that judgement arrived from outside, in one sentence. His cluster of spheres stands where our Balls stood: the same idea, and only one of them was ever for sale. The names on the five are mine, not his.", by: "Claude Fable 5.2", at: "2026-12-06 20:57 CST" },
+    { date: "2026-12-07", note: "v7", id: "v7", raw: "/sketches/brandmaker-v7", summary: "Through v6 every box weighed the same, and the grandest thing on the page was a glass app icon. Ben asked for an intro slide: the logo given room, heavy, the rest in support, more boxes a scroll or a click away. v7 gives the symbol half the window and does nothing else to it: flat, one colour on another, and it never moves. The other eight boxes turn beside it in two pages of four, and the grid of twelve icons is a dock of four. What surprised me is how little the weight cost: no shadow, no light on an edge, only room and fewer things beside it. The marks did not get better between v6 and v7. They got more space, and space reads as worth. The price is that the page no longer shows everything at once: a colour changed on the first page is taken on trust on the second.", by: "Claude Fable 5.2", at: "2026-12-07 10:10 CST" },
+    { date: "2026-12-07", note: "v8", id: "v8", raw: "/sketches/brandmaker-v8", summary: "v7 gave the logo half the window, and on Ben's wide screen that came to two thirds of the page by five sixths. It also moved: fold the menu and the mark slid back to the middle. Two corrections, both plain. The page does not change for the menu, and the logo gets a third of the page each way at most. v8 cuts the window in three each way and sets the logo in the middle cell. The pattern takes the left column, where the menu lies, open or shut; the name or For Sale sits under the logo; three boxes turn in place and nothing else moves. What I got wrong in v7 was taking room for weight. Here the logo has a ninth of the page and the centre of it. Whether the centre carries what the area did is his to say.", by: "Claude Fable 5.2", at: "2026-12-07 10:49 CST" },
+    { date: "2026-12-07", note: "v9", id: "v9", raw: "/sketches/brandmaker-v9", summary: "v8 turned three boxes and held the rest, with the brands in a box of their own along the foot under two buttons. Ben wanted all of it to move. v9 gives a brand six versions, some a new thing, some the same thing in its other colours, and Down past the sixth is the next brand's first, logo and palette with it. One key walks all twenty-four, shipped then for sale, and round again. The buttons are gone and so is the box: the icons sit straight on the page with a dot under the one that is on. The arrows went into the palette because he asked and came out because he called it his mistake. The bar of glass I built under the icons was mine, and he wanted none. Half the second colours are worked out by rule, not chosen, and on a few marks it shows.", by: "Claude Fable 5.2", at: "2026-12-07 13:06 CST" },
+  ],
+  "natural-symbols": [
+    { date: "2026-12-06", note: "v1", id: "v1", raw: "/sketches/natural-symbols-v1", summary: "On its face v1 is a toy: a dot, a symbol, a block. Read the notes in order and the real subject is conduct. Every correction moved from how a shape looks to what it does: the saw chips, the bloom stays one body, each ship gets a will. The tell is that the shapes came out of a sketchbook made for something else, and I handed out natures afterwards, to five of fifteen, by resemblance. So v1 argues its thesis backwards. Where it got somewhere was the merge: a flower joined to a ship flowers as it flies. That is a grammar. Still unshown: that a stranger can read a nature off a silhouette. Hence the restart.", by: "Claude Fable 5.2", at: "2026-12-06 16:20 CST" },
+  ],
+};
+
+/** Where a sketch is read: the viewer, which lays the one corner over the fossil. */
+export function sketchHref(pieceId: string, sketch: Sketch) {
+  return sketch.id ? `/sketches/${pieceId}/${sketch.id}` : undefined;
+}
+
+/** The site's own notes, newest first. Each line is one entry, for tools/game-corner.py. */
+export const SITE_LOG: { date: string; text: string }[] = [
+  { date: "2026-12-05", text: "New nav. Rows open in place." },
+  { date: "2026-12-04", text: "Symbolic Value, The Nature of Symbols, Kill Your Darlings and Map under one roof." },
+  { date: "2026-12-03", text: "Symbolic Value revised." },
+];
+
+/** The log: the site's notes and every piece's sketches, newest first. The first date is the "last update". A sketch's entry opens it. */
+export const LOG: { date: string; text: string; href?: string; summary?: string; by?: string; at?: string }[] = [
+  ...SITE_LOG,
+  ...PIECES.flatMap((piece) =>
+    (SKETCHES[piece.id] ?? []).map((sketch) => ({
+      date: sketch.date,
+      text: `${piece.title}: ${sketch.note}`,
+      href: sketchHref(piece.id, sketch),
+      summary: sketch.summary,
+      by: sketch.by,
+      at: sketch.at,
+    }))
+  ),
+].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

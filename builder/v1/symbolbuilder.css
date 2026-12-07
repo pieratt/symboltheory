@@ -1,0 +1,343 @@
+/* One screen, held still. Everything that moves is on the canvases, and the page is set round their edges. */
+.sb {
+  --ink: #0b0b0b;
+  --quiet: #6f6d68;
+  --ground: #ffffff;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  /* The words are not what is being handled: a drag that starts on them goes through to the figure. */
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.sb button {
+  pointer-events: auto;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sb button:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.sb-under,
+.sb-scene,
+.sb-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sb-scene {
+  pointer-events: auto;
+  touch-action: none;
+  /* On the empty page the pointer draws a band, to pick what it crosses. */
+  cursor: crosshair;
+}
+
+.sb-scene[data-held] {
+  cursor: grabbing !important;
+}
+
+.sb-top {
+  position: absolute;
+  inset: 16px 20px auto;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+/*
+ * The site's corner, over the top left. Its type and its box are the site's (site/corner.css);
+ * here it only takes this page's ground, and gives its text back to the pointer.
+ */
+.sb .sl-corner {
+  --sl-paper: var(--ground);
+  --sl-ink-rgb: 11, 11, 11;
+  /* The keys are longer than an id. */
+  --sl-id: 6.5rem;
+}
+
+.sb .sl-panel {
+  /* It stops short of the dock along the bottom. */
+  max-height: min(var(--sl-box-h), 100vh - 17rem);
+  max-height: min(var(--sl-box-h), 100dvh - 17rem);
+  min-height: 7rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* What to do next, for the figure in front. Only the line for where it has got to is shown. */
+.sb-stages {
+  min-height: calc(2 * var(--sl-line));
+}
+
+.sb-stage {
+  display: none;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.sb[data-stage="1"] .sb-stage[data-for="1"],
+.sb[data-stage="2"] .sb-stage[data-for="2"],
+.sb[data-stage="3"] .sb-stage[data-for="3"],
+.sb[data-stage="4"] .sb-stage[data-for="4"],
+.sb[data-stage="5"] .sb-stage[data-for="5"],
+.sb[data-stage="6"] .sb-stage[data-for="6"],
+.sb[data-stage="7"] .sb-stage[data-for="7"],
+.sb[data-stage="8"] .sb-stage[data-for="8"],
+.sb[data-stage="9"] .sb-stage[data-for="9"] {
+  display: block;
+}
+
+.sb-edge {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.7;
+}
+
+.sb-axes {
+  margin: 0;
+}
+
+.sb-axes {
+  display: flex;
+  gap: 14px;
+}
+
+.sb-axes div {
+  display: flex;
+  gap: 6px;
+}
+
+.sb-axes dt {
+  color: var(--quiet);
+}
+
+.sb-axes dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* What the figure in front has become, at the depths where it is something. */
+.sb-form {
+  margin: -8px 0 0;
+  min-height: 1.7em;
+  color: var(--ink);
+}
+
+.sb-form:not(:empty)::before {
+  content: "= ";
+  color: var(--quiet);
+}
+
+.sb-steps {
+  display: flex;
+  gap: 16px;
+}
+
+.sb .sb-reset {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.sb .sb-reset:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sb .sb-reset:hover:not(:disabled) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The dock: every shape there is, small and all one ink, in a row along the bottom, and after them the button that sets them all out. */
+.sb-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 12px clamp(8px, 1.4vw, 20px);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+
+.sb .sb-place {
+  position: relative;
+  width: clamp(22px, 2.5vw, 34px);
+  aspect-ratio: 1;
+  cursor: grab;
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.3),
+    opacity 0.2s;
+}
+
+.sb .sb-place:hover,
+.sb .sb-place:focus-visible {
+  transform: scale(1.22);
+}
+
+/* The sketch as it would be stamped: one ink, and the page showing through where a layer of another colour lies on it. */
+.sb-hint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: var(--ink);
+  pointer-events: none;
+}
+
+.sb-hint .sb-through {
+  fill: var(--ground);
+}
+
+/* A place whose shape has just been taken: empty for a moment, then it grows in again. */
+.sb .sb-place[data-empty] {
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+
+.sb .sb-every {
+  margin-left: clamp(4px, 0.8vw, 12px);
+  white-space: nowrap;
+}
+
+/* The tools, down the right edge. They are not there until there is a symbol to use them on. */
+.sb-tools {
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 148px;
+  opacity: 0;
+  visibility: hidden;
+  translate: 12px 0;
+  transition:
+    opacity 0.3s,
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s 0.3s;
+}
+
+.sb[data-made] .sb-tools {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  transition:
+    opacity 0.3s,
+    translate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sb .sb-tool {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 14px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  transition: transform 0.12s;
+}
+
+.sb .sb-tool:hover:not(:disabled) {
+  transform: scale(1.03);
+}
+
+.sb .sb-tool:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Merge waits for two things to be picked. */
+.sb .sb-tool:disabled {
+  background: transparent;
+  color: var(--quiet);
+  box-shadow: inset 0 0 0 1px rgba(11, 11, 11, 0.22);
+  cursor: default;
+}
+
+.sb-says {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+/* With weight on, or with the figure awake, the button is the other way about: a ring, as if it had let go. */
+.sb .sb-tool[aria-pressed="true"] {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.sb-note {
+  margin: 2px 0 0;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+@media (max-width: 720px) {
+  .sb-note {
+    display: none;
+  }
+
+  .sb-tools {
+    width: 132px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb .sb-place,
+  .sb-tools,
+  .sb .sb-tool {
+    transition: none;
+  }
+}
