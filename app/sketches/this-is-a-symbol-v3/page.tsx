@@ -11,7 +11,8 @@ export const metadata: Metadata = {
  * over it.
  *
  * It draws thisisasymbol/v3, kept as it stood: a sans label, and a serif
- * headline in two lines, white in a black rectangle.
+ * headline in two lines, white in a black rectangle. The page at
+ * /this-is-a-symbol draws it too, for now.
  */
 export default function ThisIsASymbolV3() {
   return <ThisIsASymbol />;
