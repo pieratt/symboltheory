@@ -10,9 +10,8 @@ export const metadata: Metadata = {
  * /sketches/this-is-a-symbol/v2 frames this page and lays the site's corner
  * over it.
  *
- * It draws thisisasymbol/v2, which the page at /this-is-a-symbol also draws
- * for as long as v2 is the current draft. The next draft is a copy of that
- * folder (thisisasymbol/v3), so that this one stays as it stood.
+ * It draws thisisasymbol/v2, kept as it stood: one line always, black on
+ * white, a sans for the label turning into a serif for the object.
  */
 export default function ThisIsASymbolV2() {
   return <ThisIsASymbol />;

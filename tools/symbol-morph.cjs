@@ -22,7 +22,7 @@ const fontkit = require(path.join(here, "node_modules/next/dist/compiled/@next/f
 
 const SANS = { file: "/System/Library/Fonts/HelveticaNeue.ttc", face: "HelveticaNeue-Bold" };
 const SERIF = { file: "/System/Library/Fonts/Supplemental/BigCaslon.ttf", face: "BigCaslon-Medium" };
-const OUT = path.join(here, "thisisasymbol/v2/glyphs.ts");
+const OUT = path.join(here, "thisisasymbol/v3/glyphs.ts");
 const LETTERS = "THISAYMBOL";
 
 /** How close the points of a walked outline are, in thousandths of an em. */
