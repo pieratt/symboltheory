@@ -1,10 +1,10 @@
 /*
  * This is a Symbol: the phrase is a sans as the label and a serif as the object, and
  * one turns into the other as it grows. (The second, third and fifth drafts set it in
- * capitals, and the seventh in small letters, and their glyphs.ts were made by this as
- * it then was; the eighth spells it a different way at every level, which is what this
- * makes now.) This cuts the ten letters, small and capital, and three stops out of
- * both faces, as they are on a Mac, and works out for every letter which point of the
+ * capitals, the seventh in small letters, and the eighth in both with three stops, and
+ * their glyphs.ts were made by this as it then was; the ninth changes only its capitals
+ * from level to level, which is what this makes now.) This cuts the ten letters, small
+ * and capital, out of both faces, as they are on a Mac, and works out for every letter which point of the
  * sans becomes which point of the serif, so that the page can draw any letter anywhere
  * between the two by going part of the way from each point to its partner.
  *
@@ -25,8 +25,8 @@ const fontkit = require(path.join(here, "node_modules/next/dist/compiled/@next/f
 
 const SANS = { file: "/System/Library/Fonts/HelveticaNeue.ttc", face: "HelveticaNeue-Bold" };
 const SERIF = { file: "/System/Library/Fonts/Supplemental/BigCaslon.ttf", face: "BigCaslon-Medium" };
-const OUT = path.join(here, "thisisasymbol/v8/glyphs.ts");
-const LETTERS = "thisaymbolTHISAYMBOL.?,";
+const OUT = path.join(here, "thisisasymbol/v9/glyphs.ts");
+const LETTERS = "thisaymbolTHISAYMBOL";
 
 /** How close the points of a walked outline are, in thousandths of an em. */
 const STEP = 5;
@@ -246,8 +246,8 @@ for (const ch of LETTERS) {
 }
 
 const out = `/**
- * The ten letters of "this is a symbol", small and capital, and a full stop, a question
- * mark and a comma, each as a sans and as a serif:
+ * The ten letters of "this is a symbol", small and capital, each as a sans and as a
+ * serif:
  * ${SANS.face} and ${SERIF.face}, the serif brought to the sans's
  * height of small letter. Made by tools/symbol-morph.cjs; change that, not this.
  *
