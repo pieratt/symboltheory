@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Corner from "../../site/Corner";
-import ThisIsASymbol from "../../thisisasymbol/v7/ThisIsASymbol";
+import ThisIsASymbol from "../../thisisasymbol/v8/ThisIsASymbol";
 
 export const metadata: Metadata = {
   title: "This is a Symbol — Symboltheory",
