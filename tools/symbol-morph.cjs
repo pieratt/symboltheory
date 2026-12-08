@@ -4,7 +4,7 @@
  * capitals, the seventh in small letters, the eighth in both with three stops and the
  * ninth in both without, and their glyphs.ts were made by this as it then was. In the
  * tenth the label is small letters and the object capitals, which is what this makes
- * now.) This cuts the ten letters out of both faces, as they are on a Mac, the small
+ * now. The eleventh is capitals again and draws a copy of the second's file.) This cuts the ten letters out of both faces, as they are on a Mac, the small
  * ones out of the sans and the capitals out of the serif, and works out for every
  * letter which point of the small sans letter becomes which point of the serif
  * capital, so that the page can draw any letter anywhere between the two by going part
