@@ -10,9 +10,8 @@ export const metadata: Metadata = {
  * /sketches/this-is-a-symbol/v11 frames this page and lays the site's corner
  * over it.
  *
- * It draws thisisasymbol/v11, which the page at /this-is-a-symbol also draws
- * for as long as v11 is the current draft. The next draft is a copy of that
- * folder (thisisasymbol/v12), so that this one stays as it stood.
+ * It draws thisisasymbol/v11, kept as it stood: the capitals of a sans
+ * growing into the capitals of a serif, at one even pace.
  */
 export default function ThisIsASymbolV11() {
   return <ThisIsASymbol />;

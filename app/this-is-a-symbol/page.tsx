@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Corner from "../../site/Corner";
-import ThisIsASymbol from "../../thisisasymbol/v11/ThisIsASymbol";
+import ThisIsASymbol from "../../thisisasymbol/v12/ThisIsASymbol";
 
 export const metadata: Metadata = {
   title: "This is a Symbol — Symboltheory",
@@ -12,7 +12,7 @@ export default function ThisIsASymbolPage() {
   return (
     <div className="tias-page">
       <Corner page="this-is-a-symbol" />
-      <ThisIsASymbol />
+      <ThisIsASymbol way="turn" />
     </div>
   );
 }
