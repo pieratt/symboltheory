@@ -1,6 +1,8 @@
 /*
- * This is a Symbol, second draft: the phrase is a sans as the label and a serif as the
- * object, and one turns into the other as it grows. This cuts the ten capitals out of
+ * This is a Symbol: the phrase is a sans as the label and a serif as the object, and
+ * one turns into the other as it grows. (The second, third and fifth drafts set it in
+ * capitals, and their glyphs.ts were made by this as it then was; the seventh sets it
+ * in small letters, which is what this makes now.) This cuts the ten letters out of
  * both faces, as they are on a Mac, and works out for every letter which point of the
  * sans becomes which point of the serif, so that the page can draw any letter anywhere
  * between the two by going part of the way from each point to its partner.
@@ -22,8 +24,8 @@ const fontkit = require(path.join(here, "node_modules/next/dist/compiled/@next/f
 
 const SANS = { file: "/System/Library/Fonts/HelveticaNeue.ttc", face: "HelveticaNeue-Bold" };
 const SERIF = { file: "/System/Library/Fonts/Supplemental/BigCaslon.ttf", face: "BigCaslon-Medium" };
-const OUT = path.join(here, "thisisasymbol/v5/glyphs.ts");
-const LETTERS = "THISAYMBOL.";
+const OUT = path.join(here, "thisisasymbol/v7/glyphs.ts");
+const LETTERS = "thisaymbol";
 
 /** How close the points of a walked outline are, in thousandths of an em. */
 const STEP = 5;
@@ -218,9 +220,10 @@ function thin(pairs) {
 
 const sans = open(SANS);
 const serif = open(SERIF);
-// Both faces at one height of capital, the sans's own.
-const CAP = (sans.capHeight * 1000) / sans.unitsPerEm;
-const fit = CAP / ((serif.capHeight * 1000) / serif.unitsPerEm);
+// Both faces at one height of small letter, the sans's own.
+const X = (sans.xHeight * 1000) / sans.unitsPerEm;
+const fit = X / ((serif.xHeight * 1000) / serif.unitsPerEm);
+let up = 0, down = 0;
 const num = (v) => String(+v.toFixed(1));
 
 const rows = [];
@@ -229,6 +232,7 @@ for (const ch of LETTERS) {
   const a = walk(sans, ch, 1), b = walk(serif, ch, fit);
   if (a.contours.length !== b.contours.length) throw new Error(ch + " has " + a.contours.length + " outlines in one face and " + b.contours.length + " in the other");
   const A = ordered(a.contours), B = ordered(b.contours);
+  for (const p of [...A.flat(), ...B.flat()]) { up = Math.max(up, -p[1]); down = Math.max(down, p[1]); }
   // For the pairing, each letter is set on the middle of its own ink.
   const ca = (a.x0 + a.x1) / 2, cb = (b.x0 + b.x1) / 2;
   const parts = A.map((outline, i) => {
@@ -241,9 +245,9 @@ for (const ch of LETTERS) {
 }
 
 const out = `/**
- * The ten capitals of THIS IS A SYMBOL, and its full stop, each as a sans and as a serif:
+ * The ten letters of "this is a symbol", each as a sans and as a serif:
  * ${SANS.face} and ${SERIF.face}, the serif brought to the sans's
- * height of capital. Made by tools/symbol-morph.cjs; change that, not this.
+ * height of small letter. Made by tools/symbol-morph.cjs; change that, not this.
  *
  * Everything is in thousandths of an em, with y going down and the baseline
  * at 0. Where there are two numbers, the first is the sans's and the second
@@ -259,11 +263,12 @@ export type Glyph = {
   outlines: [number[], number[]][];
 };
 
-/** The height of a capital. */
-export const CAP = ${num(CAP)};
+/** The height of a small letter with nothing standing up from it, an x. */
+export const X = ${num(X)};
 
-/** How far a round letter goes past the baseline and the cap line. */
-export const OVER = 16;
+/** How far the tallest letter stands over the baseline, and how far the y hangs under it, in either face. */
+export const UP = ${num(up)};
+export const DOWN = ${num(down)};
 
 export const GLYPHS: Record<string, Glyph> = {
 ${rows.join("\n")}
