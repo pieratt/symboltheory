@@ -1,18 +1,26 @@
 /*
  * This is a Symbol: the phrase is a sans as the label and a serif as the object, and
  * one turns into the other as it grows. (The second, third and fifth drafts set it in
- * capitals, the seventh in small letters, and the eighth in both with three stops, and
- * their glyphs.ts were made by this as it then was; the ninth changes only its capitals
- * from level to level, which is what this makes now.) This cuts the ten letters, small
- * and capital, out of both faces, as they are on a Mac, and works out for every letter which point of the
- * sans becomes which point of the serif, so that the page can draw any letter anywhere
- * between the two by going part of the way from each point to its partner.
+ * capitals, the seventh in small letters, the eighth in both with three stops and the
+ * ninth in both without, and their glyphs.ts were made by this as it then was. In the
+ * tenth the label is small letters and the object capitals, which is what this makes
+ * now.) This cuts the ten letters out of both faces, as they are on a Mac, the small
+ * ones out of the sans and the capitals out of the serif, and works out for every
+ * letter which point of the small sans letter becomes which point of the serif
+ * capital, so that the page can draw any letter anywhere between the two by going part
+ * of the way from each point to its partner.
  *
  * A letter's outline is walked as a run of close points in each face. The two runs are
  * then paired off in order, round the outline, so that the pairs are as near each other
  * and as nearly headed the same way as they can be (a dynamic time warp, tried from
  * every starting point). A corner of the sans may take a whole serif to itself, which
  * is how a serif comes out of a corner. Last, the pairs that add nothing are dropped.
+ *
+ * A small letter and its capital need not have as many outlines as each other. Each
+ * outline is paired with the nearest of its own kind, an outside with an outside and a
+ * hole with a hole. One left over in the sans (the dot of the i) closes to a point in
+ * the ink of the capital; one left over in the serif (the upper hole of the B) opens
+ * from a point in the ink of the small letter.
  *
  * It reads the fonts with the parser that comes inside Next, so there is nothing to install.
  *
@@ -25,8 +33,10 @@ const fontkit = require(path.join(here, "node_modules/next/dist/compiled/@next/f
 
 const SANS = { file: "/System/Library/Fonts/HelveticaNeue.ttc", face: "HelveticaNeue-Bold" };
 const SERIF = { file: "/System/Library/Fonts/Supplemental/BigCaslon.ttf", face: "BigCaslon-Medium" };
-const OUT = path.join(here, "thisisasymbol/v9/glyphs.ts");
-const LETTERS = "thisaymbolTHISAYMBOL";
+const OUT = path.join(here, "thisisasymbol/v10/glyphs.ts");
+const LETTERS = "thisaymbol";
+/** The letters whose small form is fitted to the frame of the capital before the two are paired. */
+const FRAMED = process.env.FRAMED === undefined ? "thisaymbol" : process.env.FRAMED;
 
 /** How close the points of a walked outline are, in thousandths of an em. */
 const STEP = 5;
@@ -165,10 +175,15 @@ function warp(A, tA, B, tB, shift, want) {
   return { cost: cost[n * W + m], pairs };
 }
 
-/** The pairs for two outlines of one letter: the best over every place the second could begin. */
-function pair(A, B) {
+/**
+ * The pairs for two outlines of one letter: the best over every place the second could
+ * begin. `near` is the first again, point for point, as it is to be judged for nearness.
+ */
+function pair(A, B, near) {
   if (Math.sign(area(A)) !== Math.sign(area(B))) B = B.slice().reverse();
   const tA = headings(A), tB = headings(B);
+  const out = A;
+  A = near || A;
   // Begin the first where it turns most sharply, so the seam is at a corner.
   let best = { cost: Infinity }, bestShift = 0;
   const coarse = Math.max(1, Math.round(B.length / 48));
@@ -182,7 +197,7 @@ function pair(A, B) {
     if (got.cost < best.cost) { best = got; bestShift = ss; }
   }
   const { pairs } = warp(A, tA, B, tB, bestShift, true);
-  return pairs.map(([i, j]) => [A[i][0], A[i][1], B[j][0], B[j][1]]);
+  return pairs.map(([i, j]) => [out[i][0], out[i][1], B[j][0], B[j][1]]);
 }
 
 /** Drop the pairs that both outlines can do without (Douglas and Peucker's way, on a closed run of pairs). */
@@ -219,42 +234,121 @@ function thin(pairs) {
   return pairs.filter((_, i) => keep[i]);
 }
 
+/** Is the point within the closed run? */
+function within(p, c) {
+  let odd = false;
+  for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+    const a = c[i], b = c[j];
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd;
+  }
+  return odd;
+}
+
+/** A point in the ink of a letter, as near `p` as there is one. */
+function inked(p, outers, holes) {
+  const ink = (q) => outers.some((c) => within(q, c)) && !holes.some((c) => within(q, c));
+  if (ink(p)) return p;
+  let near = null, d = Infinity;
+  for (const c of outers.concat(holes)) {
+    for (const q of c) {
+      const dd = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (dd < d) { d = dd; near = q; }
+    }
+  }
+  // A little past the nearest edge, on into the ink.
+  for (const step of [24, 14, 8, 36, 4]) {
+    const q = [near[0] + ((near[0] - p[0]) / d) * step, near[1] + ((near[1] - p[1]) / d) * step];
+    if (ink(q)) return q;
+  }
+  return near;
+}
+
+/** Pair each of the first with the nearest of the second, nearest pairs first. What is left over of either comes back too. */
+function match(As, Bs) {
+  const a = As.slice(), b = Bs.slice(), pairs = [];
+  while (a.length && b.length) {
+    let best = Infinity, at = [0, 0];
+    a.forEach((x, i) => b.forEach((y, j) => {
+      const mx = middle(x), my = middle(y), d = Math.hypot(mx[0] - my[0], mx[1] - my[1]);
+      if (d < best) { best = d; at = [i, j]; }
+    }));
+    pairs.push([a.splice(at[0], 1)[0], b.splice(at[1], 1)[0]]);
+  }
+  return { pairs, overA: a, overB: b };
+}
+
 const sans = open(SANS);
 const serif = open(SERIF);
-// Both faces at one height of small letter, the sans's own.
+// The serif's capitals at the height of the sans's.
 const X = (sans.xHeight * 1000) / sans.unitsPerEm;
-const fit = X / ((serif.xHeight * 1000) / serif.unitsPerEm);
+const CAP = (sans.capHeight * 1000) / sans.unitsPerEm;
+const fit = CAP / ((serif.capHeight * 1000) / serif.unitsPerEm);
 let up = 0, down = 0;
 const num = (v) => String(+v.toFixed(1));
 
 const rows = [];
 let count = 0;
 for (const ch of LETTERS) {
-  const a = walk(sans, ch, 1), b = walk(serif, ch, fit);
-  if (a.contours.length !== b.contours.length) throw new Error(ch + " has " + a.contours.length + " outlines in one face and " + b.contours.length + " in the other");
-  const A = ordered(a.contours), B = ordered(b.contours);
-  for (const p of [...A.flat(), ...B.flat()]) { up = Math.max(up, -p[1]); down = Math.max(down, p[1]); }
+  const a = walk(sans, ch, 1), b = walk(serif, ch.toUpperCase(), fit);
+  for (const p of [...a.contours.flat(), ...b.contours.flat()]) { up = Math.max(up, -p[1]); down = Math.max(down, p[1]); }
   // For the pairing, each letter is set on the middle of its own ink.
   const ca = (a.x0 + a.x1) / 2, cb = (b.x0 + b.x1) / 2;
-  const parts = A.map((outline, i) => {
-    const got = thin(pair(outline.map((p) => [p[0] - ca, p[1]]), B[i].map((p) => [p[0] - cb, p[1]])));
-    count += got.length;
-    return { a: got.map((p) => num(p[0] + ca) + "," + num(p[1])).join(","), b: got.map((p) => num(p[2] + cb) + "," + num(p[3])).join(",") };
+  const A = ordered(a.contours).map((c) => c.map((p) => [p[0] - ca, p[1]]));
+  const B = ordered(b.contours).map((c) => c.map((p) => [p[0] - cb, p[1]]));
+  const split = (list) => {
+    const way = Math.sign(area(list[0]));
+    return { outers: list.filter((c) => Math.sign(area(c)) === way), holes: list.filter((c) => Math.sign(area(c)) !== way) };
+  };
+  const sa = split(A), sb = split(B);
+  // A small letter is judged against its capital as if it filled the capital's frame: the bar of the t is then near the bar of the T.
+  const frame = (list) => {
+    const pts = list.flat();
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  };
+  const fa = frame(A), fb = frame(B);
+  const framed = (c) => (FRAMED.includes(ch) ? c.map((p) => [fb.x + ((p[0] - fa.x) / fa.w) * fb.w, fb.y + ((p[1] - fa.y) / fa.h) * fb.h]) : undefined);
+  const got = [];
+  for (const kind of ["outers", "holes"]) {
+    const m = match(sa[kind], sb[kind]);
+    for (const [x, y] of m.pairs) got.push({ hole: kind === "holes", pairs: thin(pair(x, y, framed(x))) });
+    for (const x of m.overA) {
+      const q = inked(middle(x), sb.outers, sb.holes);
+      got.push({ hole: kind === "holes", pairs: thin(x.map((p) => [p[0], p[1], q[0], q[1]])) });
+    }
+    for (const y of m.overB) {
+      const q = inked(middle(y), sa.outers, sa.holes);
+      got.push({ hole: kind === "holes", pairs: thin(y.map((p) => [q[0], q[1], p[0], p[1]])) });
+    }
+  }
+  // Does a hole ever stand outside the letter on the way? (The page draws the holes in white over the ink, so it does no harm.)
+  let out = 0;
+  for (let m = 0.05; m < 1; m += 0.05) {
+    const at = (o) => o.pairs.map((p) => [p[0] + (p[2] - p[0]) * m, p[1] + (p[3] - p[1]) * m]);
+    const outers = got.filter((o) => !o.hole).map(at);
+    for (const o of got.filter((o) => o.hole)) for (const p of at(o)) if (!outers.some((c) => within(p, c))) out++;
+  }
+  const parts = got.map((o) => {
+    count += o.pairs.length;
+    return { a: o.pairs.map((p) => num(p[0] + ca) + "," + num(p[1])).join(","), b: o.pairs.map((p) => num(p[2] + cb) + "," + num(p[3])).join(",") };
   });
-  rows.push(`  "${ch}": {\n    adv: [${num(a.adv)}, ${num(b.adv)}],\n    x0: [${num(a.x0)}, ${num(b.x0)}],\n    x1: [${num(a.x1)}, ${num(b.x1)}],\n    outlines: [\n${parts.map((p) => `      [[${p.a}], [${p.b}]],`).join("\n")}\n    ],\n  },`);
-  console.log(ch, parts.length, "outlines");
+  rows.push(`  "${ch}": {\n    adv: [${num(a.adv)}, ${num(b.adv)}],\n    x0: [${num(a.x0)}, ${num(b.x0)}],\n    x1: [${num(a.x1)}, ${num(b.x1)}],\n    outers: ${got.filter((o) => !o.hole).length},\n    outlines: [\n${parts.map((p) => `      [[${p.a}], [${p.b}]],`).join("\n")}\n    ],\n  },`);
+  console.log(ch, a.contours.length, "to", b.contours.length, "outlines", out ? "(hole points outside on the way: " + out + ")" : "");
 }
 
 const out = `/**
- * The ten letters of "this is a symbol", small and capital, each as a sans and as a
- * serif:
- * ${SANS.face} and ${SERIF.face}, the serif brought to the sans's
- * height of small letter. Made by tools/symbol-morph.cjs; change that, not this.
+ * The ten letters of "this is a symbol", each as a small letter of a sans and as a
+ * capital of a serif:
+ * ${SANS.face} and ${SERIF.face}, the serif's capitals brought to the
+ * height of the sans's. Made by tools/symbol-morph.cjs; change that, not this.
  *
  * Everything is in thousandths of an em, with y going down and the baseline
  * at 0. Where there are two numbers, the first is the sans's and the second
  * the serif's. An outline is two runs of points, x then y, of one length:
- * the nth point of the sans becomes the nth point of the serif.
+ * the nth point of the sans becomes the nth point of the serif. An outline
+ * that only one of the two has is a single point in the other. On the way
+ * from the one to the other a hole may stand partly outside its letter, so
+ * the holes are to be drawn in white over the ink, not cut out of it.
  */
 export type Glyph = {
   /** The letter's width as each font sets it. */
@@ -262,14 +356,16 @@ export type Glyph = {
   /** Where its ink starts and stops. */
   x0: [number, number];
   x1: [number, number];
+  /** How many of its outlines are outsides. They come first; the rest are holes. */
+  outers: number;
   outlines: [number[], number[]][];
 };
 
-/** The height of a small letter with nothing standing up from it, an x. */
+/** The height of a small letter of the sans with nothing standing up from it, an x. */
 export const X = ${num(X)};
 
-/** The height of the sans's capitals, and of the serif's at this size. */
-export const CAP: [number, number] = [${num((sans.capHeight * 1000) / sans.unitsPerEm)}, ${num(((serif.capHeight * 1000) / serif.unitsPerEm) * fit)}];
+/** The height of the capitals, the same in both faces. */
+export const CAP = ${num(CAP)};
 
 /** How far the tallest letter stands over the baseline, and how far the y hangs under it, in either face. */
 export const UP = ${num(up)};
