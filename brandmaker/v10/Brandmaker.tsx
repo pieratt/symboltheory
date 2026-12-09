@@ -1,22 +1,25 @@
 "use client";
 
-import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { BRANDS, apart, light, markOf, mix, over, rgb, toHex, type Bars, type Brand, type Face, type First, type Part, type Rhythm, type Token, type Wear } from "./brands";
 import { MARKS } from "./marks";
 import Picture from "../pictures/Picture";
 import "./brandmaker.css";
 
 /**
- * The Brandmaker, ninth draft: a presentation. The window is cut in three
- * each way and the logo has the middle of it, a third of the page across
- * and a third down. Round it are the things it goes on, a box for each, and
- * those are turned, by a scroll, a key or a click: sometimes to another
- * thing altogether, sometimes to the same thing in another of the brand's
- * sets of colours. A brand has six versions of the grid. After its last
- * comes the first of the next brand: the logo, its palette and everything
- * round them go off together as the next brand's come on, in the one
- * movement. So a key pressed and pressed goes through every brand there
- * is, and after the last of them comes the first again.
+ * The Brandmaker, tenth draft: a presentation. The window is cut in three
+ * each way, into boxes with round corners and room between them, and the
+ * logo has the middle one, a third of the page across and a third down.
+ * The whole left is the brand's picture. Round the logo are the things it
+ * goes on, the name, and the palette.
+ *
+ * A brand has three slides, turned by a scroll, a key or a click, and the
+ * boxes do not all keep the same time through them. The two small ones
+ * over the logo change with every slide. The palette changes once, to
+ * another arrangement of itself; the logo and its name change once, later,
+ * to their other colours. The picture stays for all three. After a brand's
+ * third slide comes the first of the next brand, and then everything goes
+ * together; and after the last brand comes the first again.
  *
  * Along the foot of the page, on top of the boxes and in none of them, are
  * the brands themselves, six at a time, as apps are on a home screen: on no
@@ -25,18 +28,15 @@ import "./brandmaker.css";
  * icon is enough to put it on. At the end of the row are the two arrows
  * that turn the page.
  *
- * The palette is the brand's colours as one small arrangement in the middle
- * of a plain field, as a stone is in its case.
- *
  * Nothing here is placed or sized by the state of the site's menu. The menu
- * is a card over the top left, and the pattern is what lies under it,
+ * is a card over the top left, and the picture is what lies under it,
  * whether the card is open or folded away.
  *
  * The brands are one row: what has shipped, and then the store, where
  * everything is for sale and has a blue dot to say so. One box tells the
  * two apart, the one under the logo: a shipped brand shows its name there,
- * as it is drawn, and a brand of the store shows the button that says For
- * Sale.
+ * as it is drawn, and a brand of the store has the button that says For
+ * Sale, a pill that floats there and can be spun.
  *
  * Nothing is coloured where it is drawn. A brand is a palette, and each thing
  * says which two of its colours it wears, and which two it wears the second
@@ -126,7 +126,7 @@ function Name({
 /* ── Colour ───────────────────────────────────────────────────────────── */
 
 /** What the things that are objects stand on, and the page's one ink. */
-const FLOOR = "#f1f1ef";
+const FLOOR = "#f5f5f7";
 
 const hexAt = (brand: Brand, n: number) => brand.palette[n]?.hex ?? "#000000";
 
@@ -288,6 +288,12 @@ function Sprite() {
         <filter id="bm-cast" x="-20%" y="-20%" width="140%" height="140%">
           <feGaussianBlur stdDeviation={CAST.soft} />
         </filter>
+        {/* What something that floats casts on what is under it. */}
+        <radialGradient id="bm-drop">
+          <stop offset="0" stopColor="#000" stopOpacity="0.26" />
+          <stop offset="0.55" stopColor="#000" stopOpacity="0.1" />
+          <stop offset="1" stopColor="#000" stopOpacity="0" />
+        </radialGradient>
       </defs>
       {Object.entries(MARKS).map(([id, mark]) => (
         <Fragment key={id}>
@@ -484,8 +490,8 @@ const HEFT = 70;
  * other box is a use of. Its box is a third of the page each way and no
  * more (brandmaker.css), and in the corner of it the brand says who it is.
  */
-function Logo({ brand }: { brand: Brand }) {
-  const wear = brand.wear.logo;
+function Logo({ brand, part = "logo" }: { brand: Brand; part?: "logo" | "logo2" }) {
+  const wear = brand.wear[part];
   const across = shape(markOf(brand, wear));
   return (
     <>
@@ -937,10 +943,12 @@ function Tuner({ hex, set }: { hex: string; set: (hex: string) => void }) {
 /**
  * The palette: the brand's colours as one small arrangement in the middle
  * of a plain field, as a stone is in its case, with room all round it and
- * nowhere touching the sides. A swatch is pressed and opens; what is done
+ * nowhere touching the sides. There are two arrangements: a block, the
+ * first two colours a row each and the rest sharing rows, and bars, every
+ * colour standing side by side. A swatch is pressed and opens; what is done
  * to it there is done to everything that wears it.
  */
-function Case({ brand, tint, reset }: { brand: Brand; tint: (n: number, hex: string) => void; reset?: () => void }) {
+function Case({ brand, tint, reset, bars }: { brand: Brand; tint: (n: number, hex: string) => void; reset?: () => void; bars?: boolean }) {
   /** The swatch that is open, and whose it is: another brand's palette opens shut. */
   const [opened, setOpened] = useState<{ id: string; n: number } | null>(null);
   const open = opened?.id === brand.id ? opened.n : null;
@@ -974,12 +982,13 @@ function Case({ brand, tint, reset }: { brand: Brand; tint: (n: number, hex: str
     };
   }, [open]);
 
-  const set = rows(brand.palette.map((token, n) => [token, n] as const), per);
+  const all = brand.palette.map((token, n) => [token, n] as const);
+  const set = bars ? [all] : rows(all, per);
   return (
     <section ref={box} className="bm-box bm-case" data-box="pal" aria-label={`Palette, ${brand.name}`}>
       {/* The field: what is seen of the box, which is all of it but what the dock lies over. */}
       <div className="bm-case-in">
-        <div ref={jewel} className="bm-jewel">
+        <div ref={jewel} className="bm-jewel" data-bars={bars ? "" : undefined}>
           {set.map((row, r) => (
             <div key={r} className="bm-pal-row" data-open={row.some(([, n]) => n === open) ? "" : undefined}>
               {row.map(([token, n]) => (
@@ -1026,44 +1035,34 @@ function Swatch({ token, open, toggle, set }: { token: Token; open: boolean; tog
 /* ── For sale ─────────────────────────────────────────────────────────── */
 
 /**
- * The store's one button. At rest it is a pill, and flat. Under the pointer
- * it is a solid thing: its round ends come to points, it is given a
- * thickness and a cut edge, and it turns to show them, a little further
- * toward wherever the pointer is. It is the one shape throughout, the
- * pill's own outline with each point of it moved to where the solid has it,
- * and it is drawn here a face at a time. It does nothing yet.
+ * The store's one button: a pill, and a solid one, round at its ends and
+ * round at its edge, floating a little over its box. It stands turned a
+ * little aside, to show how thick it is, and leans toward the pointer. It
+ * can be spun: a drag turns it, let go it runs on and comes to rest face
+ * on, whichever face that is, and a press gives it one whole turn. It is
+ * drawn here a face at a time, with no library. It does nothing yet.
  */
 
 type P3 = readonly [number, number, number];
 type P2 = readonly [number, number];
 
-/** The steps round each end of the pill, and along each side. */
-const ENDS = 16;
-const SIDES = 6;
+/** The steps round each end of the pill, and round its edge from its back face to its front. */
+const ENDS = 24;
+const EDGE = 14;
 
 /** The pill's outline, `a` to each end and `b` up and down, going round from the top of its right end. */
 function pill(a: number, b: number): P2[] {
   const c = a - b;
   const out: P2[] = [];
   for (let j = 0; j < ENDS; j++) out.push([c + b * Math.sin((j * Math.PI) / ENDS), -b * Math.cos((j * Math.PI) / ENDS)]);
-  for (let j = 0; j < SIDES; j++) out.push([c - (2 * c * j) / SIDES, b]);
+  out.push([c, b]);
   for (let j = 0; j < ENDS; j++) out.push([-c - b * Math.sin((j * Math.PI) / ENDS), b * Math.cos((j * Math.PI) / ENDS)]);
-  for (let j = 0; j < SIDES; j++) out.push([-c + (2 * c * j) / SIDES, -b]);
+  out.push([-c, -b]);
   return out;
 }
 
-/** Where a point of the pill is on the solid: straight out from the middle, onto six sides with a point at each end. */
-function cut([x, y]: P2, a: number, b: number): P2 {
-  const [sc, sb, tip] = [(a - b) * 1.06, b * 1.06, a * 1.2];
-  const [ax, ay] = [Math.abs(x), Math.abs(y)];
-  const t = ax * sb <= ay * sc ? sb / ay : tip / (ax + ((tip - sc) * ay) / sb);
-  return [x * t, y * t];
-}
-
-/** How thick the solid is and how high its face stands above its edge, in pill heights, and how far in the face is cut. */
-const DEEP = 0.34;
-const RISE = 0.1;
-const BEVEL = 0.15;
+/** Half its thickness, in half heights. Its edge is turned at that radius, so the side of it is a half round. */
+const THICK = 0.36;
 
 /** How far off the eye is, in pixels, and where the light comes from: above, and a little to the left. */
 const FAR = 760;
@@ -1078,34 +1077,43 @@ function turned([x, y, z]: P3, rx: number, ry: number): P3 {
 /** Where a point falls on the page: nearer is larger. */
 const cast = ([x, y, z]: P3): P2 => [(x * FAR) / (FAR - z), (y * FAR) / (FAR - z)];
 
-/** How much of a face is turned to the eye: its area as it is seen, which is less than nothing when it faces away. */
-const facing = (pts: readonly P2[]) => pts.reduce((sum, [x, y], i) => sum + x * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * y, 0) / 2;
+const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** How much light a face has, by the way three of its corners lie. */
-function lit(a: P3, b: P3, c: P3) {
-  const [u, v] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]];
-  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const long = Math.hypot(n[0], n[1], n[2]) || 1;
-  // Only faces that are seen are asked, and those face the eye.
-  const sign = n[2] < 0 ? -1 : 1;
-  return (sign * (n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) / long;
-}
+/** Whether a face is turned to the eye: `n` is the way it faces, and `at` a point on it. */
+const seen = (n: P3, at: P3) => -n[0] * at[0] - n[1] * at[1] + n[2] * (FAR - at[2]) > 0;
 
-/** The store's blue, and the same with more light on it or less than the face of the button has. */
+const flat = (pts: readonly P3[]) => pts.map((pt) => cast(pt).map((v) => v.toFixed(2)).join(",")).join(" ");
+
+/** The store's blue, and the same with more light on it or less. */
 const SALE = "#007aff";
 const tone = (more: number) => (more >= 0 ? mix(SALE, "#ffffff", Math.min(0.62, more * 1.5)) : mix(SALE, "#001238", Math.min(0.86, -more * 1.05)));
 
-type Pose = { solid: number; x: number; y: number; down: number };
-const FLAT: Pose = { solid: 0, x: 0, y: 0, down: 0 };
+/** How it stands at rest: tipped back a little, and turned a little aside. */
+const POISE = { x: 0.3, y: -0.42 };
+
+/** The rest nearest a turn: face on, either face. */
+const settle = (y: number) => Math.round((y - POISE.y) / Math.PI) * Math.PI + POISE.y;
+
+/** The light on its face at rest, which is the store's blue. Every other face has more than that, or less. */
+const BASE = dot(turned([0, 0, 1], POISE.x, POISE.y), LIGHT);
+
+/** How far a drag turns it, in radians to the pixel: about the upright, and about the level. */
+const SPIN = 0.012;
+const TIP = 0.006;
+
+const within = (v: number, low: number, top: number) => Math.max(low, Math.min(top, v));
 
 function ForSale({ fit = 0.9 }: { fit?: number }) {
-  /** What is seen of its box: all of it, but what the dock lies over (brandmaker.css). The button is drawn in the middle of that. */
+  /** What is seen of its box: all of it, but what the brands lie over (brandmaker.css). The button floats in the middle of that. */
   const room = useRef<HTMLSpanElement>(null);
   const [size, setSize] = useState<P2>([0, 0]);
-  /** How it stands now, and how it is to stand: how solid, where the pointer is in the box (-1 to 1), and how far it is pressed. */
-  const [pose, setPose] = useState<Pose>(FLAT);
-  const now = useRef<Pose>(FLAT);
-  const want = useRef<Pose>({ ...FLAT });
+  /** How it is turned as it is drawn: about the level, and about the upright. */
+  const [pose, setPose] = useState(POISE);
+  /** The same as it moves: where it is, how fast it is turning, where it is to come to rest and how quickly, and how far the pointer leans it. */
+  const at = useRef({ x: POISE.x, y: POISE.y, v: 0, to: POISE.y, quick: 9, leanX: 0, leanY: 0 });
+  /** A press that is held: where it began, how the pill stood then, where the pointer last was and when, and whether it has become a drag. */
+  const held = useRef<{ x: number; y: number; fromX: number; fromY: number; lastX: number; lastT: number; drag: boolean } | null>(null);
+  const dragged = useRef(false);
   const frame = useRef(0);
 
   useEffect(() => {
@@ -1121,113 +1129,188 @@ function ForSale({ fit = 0.9 }: { fit?: number }) {
     };
   }, []);
 
-  /** It goes to where it is wanted over a few frames, and then stops asking for frames. */
-  const go = useCallback((to: Partial<Pose>) => {
-    Object.assign(want.current, to);
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      now.current = { ...want.current, x: 0, y: 0 };
-      setPose(now.current);
-      return;
-    }
+  /** It goes to its rest on a spring, damped so that it does not go past by much, and then stops asking for frames. */
+  const run = useCallback(() => {
     if (frame.current) return;
     let last = performance.now();
     const step = (time: number) => {
-      const k = 1 - Math.exp(-Math.min(48, time - last) / 80);
+      const dt = Math.min(0.034, (time - last) / 1000);
       last = time;
-      const [was, to] = [now.current, want.current];
-      const next: Pose = {
-        solid: was.solid + (to.solid - was.solid) * k,
-        x: was.x + (to.x - was.x) * k,
-        y: was.y + (to.y - was.y) * k,
-        down: was.down + (to.down - was.down) * Math.min(1, k * 2.4),
-      };
-      const there = (Object.keys(next) as (keyof Pose)[]).every((key) => Math.abs(to[key] - next[key]) < 0.002);
-      now.current = there ? { ...to } : next;
-      setPose(now.current);
+      const now = at.current;
+      if (held.current) {
+        frame.current = 0;
+        return;
+      }
+      const [toX, toY] = [POISE.x + now.leanX, now.to + now.leanY];
+      now.v += (-now.quick * now.quick * (now.y - toY) - 1.7 * now.quick * now.v) * dt;
+      now.y += now.v * dt;
+      now.x += (toX - now.x) * (1 - Math.exp(-dt / 0.09));
+      const there = Math.abs(now.v) < 0.004 && Math.abs(now.y - toY) < 0.002 && Math.abs(now.x - toX) < 0.002;
+      if (there) [now.x, now.y, now.v] = [toX, toY, 0];
+      setPose({ x: now.x, y: now.y });
       frame.current = there ? 0 : requestAnimationFrame(step);
     };
     frame.current = requestAnimationFrame(step);
   }, []);
 
-  const [w, h] = size;
-  // Half its length: a share of the box's width, and no more of its height than it is told it may have.
-  const a = Math.min(w * 0.35, h * fit);
-  const b = a / 3;
-  // Eased at both ends.
-  const e = pose.solid * pose.solid * (3 - 2 * pose.solid);
-  const [rx, ry] = [e * (0.36 - pose.y * 0.24), e * (-0.44 + pose.x * 0.3)];
-  const grow = 1 + 0.1 * e - 0.03 * pose.down;
+  /** It is sent to a rest, and takes longer over a long way round than over a short one. */
+  const send = useCallback(
+    (to: number) => {
+      const now = at.current;
+      now.to = to;
+      now.quick = within(9 / (1 + Math.abs(to - now.y) / 5), 3.6, 9);
+      if (calm()) {
+        [now.y, now.v] = [to, 0];
+        setPose({ x: now.x, y: now.y });
+        return;
+      }
+      run();
+    },
+    [run]
+  );
 
-  const rim: P3[] = [];
-  const face: P3[] = [];
-  const back: P3[] = [];
-  if (a > 0) {
-    for (const flat of pill(a, b)) {
-      const to = cut(flat, a, b);
-      const [x, y] = [(flat[0] + (to[0] - flat[0]) * e) * grow, (flat[1] + (to[1] - flat[1]) * e) * grow];
-      const inner = 1 - BEVEL * e;
-      rim.push(turned([x, y, 0], rx, ry));
-      face.push(turned([x * inner, y * inner, RISE * 2 * b * e * grow], rx, ry));
-      back.push(turned([x, y, -DEEP * 2 * b * e * grow * (1 - 0.6 * pose.down)], rx, ry));
+  const [w, h] = size;
+  // Half its length: a share of the box's width, and no more of its height than leaves it room to float in.
+  const a = Math.min(w * 0.35, h * fit, h * 0.85);
+  const b = a / 3;
+  const t = THICK * b;
+
+  // The solid as rings, from the edge of its back face round to the edge of its front.
+  const rings = useMemo(() => {
+    if (!(a > 0)) return [];
+    return Array.from({ length: EDGE + 1 }, (_, i) => {
+      const round = -Math.PI / 2 + (i * Math.PI) / EDGE;
+      const d = t * (1 - Math.cos(round));
+      return pill(a - d, b - d).map(([x, y]): P3 => [x, y, t * Math.sin(round)]);
+    });
+  }, [a, b, t]);
+  const spun = rings.map((ring) => ring.map((pt) => turned(pt, pose.x, pose.y)));
+
+  // Its edge, a small face at a time: those that are turned to the eye, each with the light it has.
+  const edge: { pts: string; fill: string }[] = [];
+  for (let i = 0; i + 1 < spun.length; i++) {
+    const [low, high] = [spun[i], spun[i + 1]];
+    for (let j = 0; j < low.length; j++) {
+      const k = (j + 1) % low.length;
+      const quad = [low[j], low[k], high[k], high[j]];
+      const mid: P3 = [(quad[0][0] + quad[2][0]) / 2, (quad[0][1] + quad[2][1]) / 2, (quad[0][2] + quad[2][2]) / 2];
+      const [u, v] = [[quad[2][0] - quad[0][0], quad[2][1] - quad[0][1], quad[2][2] - quad[0][2]], [quad[3][0] - quad[1][0], quad[3][1] - quad[1][1], quad[3][2] - quad[1][2]]];
+      const across: P3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      // It is round and whole, so the way out of any face is the way from its middle.
+      const out = (dot(across, mid) < 0 ? -1 : 1) / (Math.hypot(across[0], across[1], across[2]) || 1);
+      const n: P3 = [across[0] * out, across[1] * out, across[2] * out];
+      if (seen(n, mid)) edge.push({ pts: flat(quad), fill: tone(dot(n, LIGHT) - BASE) });
     }
   }
-  const front = face.map(cast);
-  // The light on the face of it is the measure; every other face has more than that, or less.
-  const base = face.length ? lit(face[0], face[ENDS], face[ENDS + SIDES]) : 0;
-  const sides: { pts: string; fill: string }[] = [];
-  rim.forEach((_, i) => {
-    const j = (i + 1) % rim.length;
-    for (const quad of [
-      [back[i], back[j], rim[j], rim[i]],
-      [rim[i], rim[j], face[j], face[i]],
-    ]) {
-      const flat = quad.map(cast);
-      if (facing(flat) > 0.02) sides.push({ pts: flat.map((pt) => pt.map((v) => v.toFixed(2)).join(",")).join(" "), fill: tone(lit(quad[0], quad[1], quad[3]) - base) });
+
+  // And the face that is turned to the eye, with the words lying on it and turned as it is.
+  const face = (front: boolean) => {
+    const side = front ? 1 : -1;
+    const n = turned([0, 0, side], pose.x, pose.y);
+    const mid = turned([0, 0, side * t], pose.x, pose.y);
+    if (!rings.length || !seen(n, mid)) return null;
+    const near = FAR / (FAR - mid[2]);
+    const [ex, ey] = [turned([side, 0, 0], pose.x, pose.y), turned([0, 1, 0], pose.x, pose.y)];
+    const lie = [ex[0] * near, ex[1] * near, ey[0] * near, ey[1] * near, ...cast(mid)].map((v) => v.toFixed(4)).join(" ");
+    const fill = tone(dot(n, LIGHT) - BASE);
+    return (
+      <g key={side}>
+        <polygon points={flat(spun[front ? EDGE : 0])} fill={fill} stroke={fill} strokeWidth={0.7} strokeLinejoin="round" />
+        {/* Edge on, the words are gone before the face is. */}
+        <text transform={`matrix(${lie})`} textAnchor="middle" dy="0.35em" fontSize={b * 0.9} fill="#fff" opacity={within((n[2] - 0.1) / 0.3, 0, 1)}>
+          For Sale
+        </text>
+      </g>
+    );
+  };
+  // What it casts on the box under it is as wide as it is seen to be.
+  const reach = spun.length ? Math.max(...spun[EDGE / 2].map((pt) => Math.abs(cast(pt)[0]))) : 0;
+
+  const lean = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const box = (room.current ?? event.currentTarget).getBoundingClientRect();
+    at.current.leanY = within(((event.clientX - box.left) / box.width) * 2 - 1, -1, 1) * 0.3;
+    at.current.leanX = -within(((event.clientY - box.top) / box.height) * 2 - 1, -1, 1) * 0.22;
+    run();
+  };
+  const release = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const was = held.current;
+    if (!was) return;
+    held.current = null;
+    const now = at.current;
+    if (!was.drag) {
+      run();
+      return;
     }
-  });
-  // The words lie on the face, and are turned as it is.
-  const mid = turned([0, 0, RISE * 2 * b * e * grow], rx, ry);
-  const near = (FAR / (FAR - mid[2])) * grow;
-  const [ex, ey] = [turned([1, 0, 0], rx, ry), turned([0, 1, 0], rx, ry)];
-  const lie = [ex[0] * near, ex[1] * near, ey[0] * near, ey[1] * near, ...cast(mid)].map((v) => v.toFixed(4)).join(" ");
-  const drop = back.map(cast).map(([x, y]) => `${(x + 0.3 * b * e).toFixed(2)},${(y + 0.42 * b * e).toFixed(2)}`).join(" ");
+    // Let go after a pause, it is not thrown.
+    if (event.timeStamp - was.lastT > 90) now.v = 0;
+    now.v = within(now.v, -40, 40);
+    send(settle(now.y + now.v * 0.32));
+  };
 
   return (
     <button
       type="button"
       className="bm-box bm-sale"
       data-box="sal"
-      data-pale=""
       aria-label="For Sale"
       onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") go({ solid: 1 });
+        if (event.pointerType === "mouse" && !held.current) lean(event);
+      }}
+      onPointerDown={(event) => {
+        if (event.button) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        cancelAnimationFrame(frame.current);
+        frame.current = 0;
+        const now = at.current;
+        [now.v, now.leanX, now.leanY] = [0, 0, 0];
+        held.current = { x: event.clientX, y: event.clientY, fromX: now.x, fromY: now.y, lastX: event.clientX, lastT: event.timeStamp, drag: false };
+        dragged.current = false;
       }}
       onPointerMove={(event) => {
-        if (event.pointerType !== "mouse") return;
-        const at = (room.current ?? event.currentTarget).getBoundingClientRect();
-        const within = (v: number) => Math.max(-1, Math.min(1, v * 2 - 1));
-        go({ solid: 1, x: within((event.clientX - at.left) / at.width), y: within((event.clientY - at.top) / at.height) });
+        const was = held.current;
+        if (!was) {
+          if (event.pointerType === "mouse") lean(event);
+          return;
+        }
+        const [dx, dy] = [event.clientX - was.x, event.clientY - was.y];
+        if (!was.drag && Math.hypot(dx, dy) < 5) return;
+        was.drag = dragged.current = true;
+        const now = at.current;
+        const dt = Math.max(1, event.timeStamp - was.lastT) / 1000;
+        now.v = now.v * 0.5 + (((event.clientX - was.lastX) * SPIN) / dt) * 0.5;
+        [was.lastX, was.lastT] = [event.clientX, event.timeStamp];
+        [now.x, now.y] = [within(was.fromX - dy * TIP, -0.9, 0.9), was.fromY + dx * SPIN];
+        setPose({ x: now.x, y: now.y });
       }}
-      onPointerLeave={() => go(FLAT)}
-      onPointerDown={() => go({ solid: 1, down: 1 })}
-      onPointerUp={(event) => go(event.pointerType === "mouse" ? { down: 0 } : FLAT)}
-      onPointerCancel={() => go(FLAT)}
-      onFocus={(event) => {
-        if (event.currentTarget.matches(":focus-visible")) go({ solid: 1 });
+      onPointerUp={release}
+      onPointerCancel={release}
+      onPointerLeave={() => {
+        if (held.current) return;
+        [at.current.leanX, at.current.leanY] = [0, 0];
+        run();
       }}
-      onBlur={() => go(FLAT)}
+      onClick={(event) => {
+        // The end of a drag is not a press.
+        if (dragged.current) {
+          dragged.current = false;
+          return;
+        }
+        const box = event.currentTarget.getBoundingClientRect();
+        // One whole turn, toward the side that was pressed.
+        send(at.current.to + (event.detail && event.clientX < box.left + box.width / 2 ? -1 : 1) * 2 * Math.PI);
+      }}
     >
       <span ref={room} className="bm-sale-in">
         {a > 0 ? (
-          <svg viewBox={`${-w / 2} ${-h / 2} ${w} ${h}`} aria-hidden="true" focusable="false">
-            {e > 0.01 ? <polygon points={drop} fill="#0b0b0b" opacity={0.13 * e} /> : null}
-            {sides.map((side, i) => (
-              <polygon key={i} points={side.pts} fill={side.fill} stroke={side.fill} strokeWidth={0.7} strokeLinejoin="round" />
-            ))}
-            <polygon points={front.map((pt) => pt.map((v) => v.toFixed(2)).join(",")).join(" ")} fill={SALE} stroke={SALE} strokeWidth={0.7} strokeLinejoin="round" />
-            <text transform={`matrix(${lie})`} textAnchor="middle" dy="0.35em" fontSize={b * 0.94} fill="#fff">
-              For Sale
-            </text>
+          <svg viewBox={`${-w / 2} ${-h / 2 + b * 0.3} ${w} ${h}`} style={{ "--bm-bob": `${(b * 0.07).toFixed(2)}px` } as CSSProperties} aria-hidden="true" focusable="false">
+            <ellipse className="bm-sale-cast" cx={0} cy={b * 1.72} rx={reach * 0.94} ry={b * 0.2} fill="url(#bm-drop)" />
+            <g className="bm-sale-float">
+              {edge.map((one, i) => (
+                <polygon key={i} points={one.pts} fill={one.fill} stroke={one.fill} strokeWidth={0.7} strokeLinejoin="round" />
+              ))}
+              {face(false)}
+              {face(true)}
+            </g>
           </svg>
         ) : null}
       </span>
@@ -1314,10 +1397,10 @@ function usePages(count: number, first = 0) {
 
 /* ── Turning ──────────────────────────────────────────────────────────── */
 
-/** Which version of the grid is in view, the way it was last turned (on, or back), and how many turns there have been. */
+/** Which slide of the brand is in view, the way it was last turned (on, or back), and how many turns there have been. */
 type Turned = { on: number; way: 1 | -1; n: number };
 
-/** What a place has in it: a brand, in one of the versions of the grid, and a name for the pair that changes only when what is seen there would. */
+/** What a place has in it: a brand, on one of its slides, and a name for the pair that changes only when what is seen there would. */
 type Held = { who: Brand; set: number; id: string };
 
 /**
@@ -1325,11 +1408,11 @@ type Held = { who: Brand; set: number; id: string };
  * boxes: that one, and the one that has just left. Turned on, the new one
  * comes up from below as the old one goes off above, as the next thing down
  * a page would; turned back, the other way. It is the same from the last
- * version of one brand to the first of the next as from any version to the
+ * slide of one brand to the first of the next as from any slide to the
  * one after it, which is how one key goes through them all.
  *
- * Only a turn moves anything. A place a turn leaves as it was (the logo's,
- * from one version of its brand to the next) stays where it is; and a brand
+ * Only a turn moves anything. A place a turn leaves as it was (the picture's,
+ * from one slide of its brand to the next) stays where it is; and a brand
  * put on any other way, by the pointer on the dock, is drawn where the last
  * one stood. A box that is coming is first put where it comes from, unseen,
  * and only then asked to come (brandmaker.css). Only the one in view takes
@@ -1435,12 +1518,23 @@ const pageOf = (id: string) => Math.max(0, PAGES.findIndex((page) => page.some((
 /** How much of the pattern its box shows down its length. It is a wall of it, and a texture: its marks are a fraction of the logo's size. */
 const WALL = 2000;
 
-/** The wall twice more: with its marks several times the size, and with them a fraction of it. */
-const BIG = 3;
-const FINE = 0.42;
+/** A brand has three slides, and after the last comes the first of the next brand. */
+const SETS = 3;
 
-/** A brand's grid comes in six versions, and after the last comes the first of the next brand. */
-const SETS = 6;
+/**
+ * The boxes do not all keep the same time. This is which of its states each
+ * place is in on each of a brand's slides: the two small ones over the logo
+ * change with every slide; the palette changes once, early; the logo and
+ * what is under it change once, late. The picture on the left is in none of
+ * these: it stays for as long as the brand does.
+ */
+const PACE = {
+  top: [0, 1, 2],
+  cor: [0, 1, 2],
+  pal: [0, 1, 1],
+  log: [0, 0, 1],
+  sal: [0, 0, 1],
+} as const;
 
 export default function Brandmaker() {
   /** The brand that is on, and the one the pointer is on for as long as it is there. */
@@ -1453,7 +1547,7 @@ export default function Brandmaker() {
   const brand = all.find((one) => one.id === now) ?? all[0];
   const settled = useRef(false);
 
-  /** The version of the grid that is in view, and the pages of brands in the dock. */
+  /** The slide that is in view, and the pages of brands in the dock. */
   const fig = useRef<HTMLDivElement>(null);
   const [turned, setTurned] = useState<Turned>({ on: 0, way: 1, n: 0 });
   const rail = usePages(PAGES.length, pageOf(FIRST));
@@ -1463,10 +1557,10 @@ export default function Brandmaker() {
   here.current = { id, brand: brand.id, on: turned.on };
 
   /**
-   * One on, or one back. Within a brand that is the next version of its
-   * grid. Past its last version it is the first of the next brand along the
-   * dock, and before its first it is the last of the one before; and round,
-   * from the last brand to the first.
+   * One on, or one back. Within a brand that is its next slide. Past its
+   * last slide it is the first of the next brand along the row, and before
+   * its first it is the last of the one before; and round, from the last
+   * brand to the first.
    */
   const turn = useCallback((way: number) => {
     const step = way < 0 ? -1 : 1;
@@ -1625,15 +1719,27 @@ export default function Brandmaker() {
     return () => window.clearTimeout(wait);
   }, [id, show]);
 
-  // A wheel or a swipe turns: the dock's pages where the pointer is on the dock, and the page anywhere else. One turn to a push, however long it rolls on.
+  // A wheel or a swipe turns: the dock's pages where the pointer is on the dock, and the page anywhere else.
+  // The page goes on turning for as long as the roll goes on, a turn to so much of it, so that one long roll runs through slide after slide and brand after brand, and slows as the roll dies away. The dock's pages take one turn to a push.
   const { step: flip } = rail;
   useEffect(() => {
     const el = fig.current;
     if (!el) return;
-    let spent = false;
+    /** How far a roll has to go on for another turn once it is turning, how far for its first, the least time between two turns, and how long a wheel is still before the next thing it does is a new roll. */
+    const MORE = 170;
+    const START = 4;
+    const GAP = 95;
+    const STILL = 150;
     let rest = 0;
+    // The page: what has been rolled since the last turn, which way, whether this roll has turned yet, and when it last did.
+    let rolled = 0;
+    let way = 0;
+    let rolling = false;
+    let when = -1e9;
+    // The dock: whether this push has been used, and how hard it last was.
+    let spent = false;
     let last = 0;
-    let when = 0;
+    let then = 0;
     const onWheel = (event: WheelEvent) => {
       // Pinched, it is a zoom; and where the page itself scrolls, the wheel is its own.
       if (event.ctrlKey || stacked.current) return;
@@ -1644,16 +1750,40 @@ export default function Brandmaker() {
       if (sideways && own && own.scrollWidth > own.clientWidth + 1) return;
       event.preventDefault();
       window.clearTimeout(rest);
-      rest = window.setTimeout(() => (spent = false), 160);
-      const by = sideways ? event.deltaX : event.deltaY;
+      rest = window.setTimeout(() => {
+        spent = false;
+        rolling = false;
+        rolled = 0;
+      }, STILL);
+      // A wheel that counts in lines or in pages is put into the same measure as one that counts in points.
+      const by = (sideways ? event.deltaX : event.deltaY) * (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 800 : 1);
       const size = Math.abs(by);
-      // A roll only ever dies away, so one that is suddenly stronger is a second push.
-      const again = spent && size > last * 2 + 12 && event.timeStamp - when > 260;
-      last = size;
-      if ((spent && !again) || size < 4) return;
-      spent = true;
+      if (target?.closest(".bm-dock")) {
+        // A roll only ever dies away, so one that is suddenly stronger is a second push.
+        const again = spent && size > last * 2 + 12 && event.timeStamp - then > 260;
+        last = size;
+        if ((spent && !again) || size < 4) return;
+        spent = true;
+        then = event.timeStamp;
+        flip(by > 0 ? 1 : -1);
+        return;
+      }
+      if (!size) return;
+      const to = by > 0 ? 1 : -1;
+      // Turned round, it starts again.
+      if (to !== way) {
+        way = to;
+        rolled = 0;
+        rolling = false;
+      }
+      // What is rolled faster than the page can turn is not saved up to be turned after the roll has stopped.
+      rolled = Math.min(rolled + size, MORE * 2);
+      const need = rolling ? MORE : START;
+      if (rolled < need || event.timeStamp - when < GAP) return;
+      rolled -= need;
+      rolling = true;
       when = event.timeStamp;
-      (target?.closest(".bm-dock") ? flip : turn)(by > 0 ? 1 : -1);
+      turn(to);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {
@@ -1663,9 +1793,8 @@ export default function Brandmaker() {
   }, [flip, turn]);
 
   /* Each thing in its box, for whichever brand it is asked for, in its first set of colours or, asked again, in its second. */
-  const wall = (who: Brand, scale: number, again?: boolean) => {
-    const part = again ? "pattern2" : "pattern";
-    const worn = who.wear[part];
+  const wall = (who: Brand, span = WALL) => {
+    const worn = who.wear.pattern;
     return (
       <Box
         at="pat"
@@ -1674,17 +1803,19 @@ export default function Brandmaker() {
         fill={sheet(who, worn.ground)}
         controls={
           <>
-            <Picks brand={who} part={part} wear={wear} />
+            <Picks brand={who} part="pattern" wear={wear} />
             <Slide label="Size" min={36} max={420} step={1} value={who.rhythm.size} set={(size) => pace({ size })} />
             <Slide label="Space" min={0} max={2} step={0.01} value={who.rhythm.gap} set={(gap) => pace({ gap })} />
             <Slide label="Angle" min={-90} max={90} step={1} value={who.rhythm.angle} set={(angle) => pace({ angle })} />
           </>
         }
       >
-        <Repeat brand={who} part={part} label={`Pattern, ${who.name}`} span={WALL} scale={scale} />
+        <Repeat brand={who} part="pattern" label={`Pattern, ${who.name}`} span={span} />
       </Box>
     );
   };
+  /* The pattern in a small box: five marks or so across. */
+  const field = (who: Brand) => wall(who, 1000);
   const shirt = (who: Brand, again?: boolean) => {
     const part = again ? "shirt2" : "shirt";
     return (
@@ -1773,28 +1904,36 @@ export default function Brandmaker() {
     );
   };
   /* The symbol by itself: what every other box is a use of. */
-  const logo = (who: Brand) => (
-    <Box at="log" label="Logo" ground={under(who, who.wear.logo)} fill={sheet(who, who.wear.logo.ground)} controls={<Picks brand={who} part="logo" wear={wear} />}>
-      <Logo brand={who} />
-    </Box>
-  );
-  const palette = (who: Brand) => <Case brand={who} tint={tint} reset={changed[who.id] ? reset : undefined} />;
-
-  /* What each place round the logo has in each of a brand's six versions. From one version to the next a place either shows
-     another thing altogether or the same thing in its other colours, and the places take that in turns: where one changes
-     what it is, the one beside it changes only its colours. */
-  const places = {
-    /* What the site's menu lies over: a field, which loses nothing by it. The wall, then its marks large, then small. */
-    pat: (who: Brand, set: number) => wall(who, [1, BIG, BIG, FINE, FINE, 1][set], [false, false, true, true, false, true][set]),
-    /* Over the logo: what it is worn on, then what it is seen in. The name is under the logo, so the first thing here is one that does not say the name large. */
-    top: (who: Brand, set: number) => [shirt, shirt, phone, phone, profile, profile][set](who, set % 2 === 1),
-    /* In the corner: the picture, then the deck, then the icon. The icon in its first colours is the one in the row of brands. */
-    cor: (who: Brand, set: number) => [scene, cover, cover, chart, chart, icon][set](who, [false, false, true, false, true, true][set]),
-    /* Under the logo, the one box that tells a brand of the store from one that has shipped: the button that says For Sale, whichever
-       version it is, or the name, in its two sets of colours by turns. In the grid the button is held to about the width of the mark over it. */
-    sal: (who: Brand, set: number) => (who.sale ? <ForSale fit={0.62} /> : name(who, set % 2 === 1)),
+  const logo = (who: Brand, again?: boolean) => {
+    const part = again ? "logo2" : "logo";
+    const worn = who.wear[part];
+    return (
+      <Box at="log" label="Logo" ground={under(who, worn)} fill={sheet(who, worn.ground)} controls={<Picks brand={who} part={part} wear={wear} />}>
+        <Logo brand={who} part={part} />
+      </Box>
+    );
   };
-  const version = `${brand.id}/${turned.on}`;
+  const palette = (who: Brand, bars?: boolean) => <Case brand={who} tint={tint} reset={changed[who.id] ? reset : undefined} bars={bars} />;
+
+  /* What each place has in each of its states (PACE says which state goes with which slide). */
+  const places = {
+    /* The big one on the left, and what the site's menu lies over: the brand's picture. */
+    pat: (who: Brand) => scene(who),
+    /* Over the logo: what it is worn on, what it is seen in, and where it is one of many. */
+    top: (who: Brand, at: number) => [shirt, phone, profile][at](who),
+    /* In the corner: the icon, then the pattern, then the deck. */
+    cor: (who: Brand, at: number) => [icon, field, cover][at](who),
+    /* The logo, and then the logo in its other colours. */
+    log: (who: Brand, at: number) => logo(who, at === 1),
+    /* Under the logo, the one box that tells a brand of the store from one that has shipped: the button that says For Sale, whichever
+       slide it is, or the name, which changes its colours when the logo does. In the grid the button is held to about the width of the mark over it. */
+    sal: (who: Brand, at: number) => (who.sale ? <ForSale fit={0.62} /> : name(who, at === 1)),
+    /* The palette as a block, and then as bars. */
+    pal: (who: Brand, at: number) => palette(who, at === 1),
+  };
+  /** A place's state on the slide in view, and a name for what is seen there, which changes only when that would. */
+  const state = (place: keyof typeof PACE) => PACE[place][turned.on];
+  const held = (place: keyof typeof PACE) => `${brand.id}/${state(place)}`;
 
   return (
     <div className="bm-fig" ref={fig} data-brand={brand.id} style={colours}>
@@ -1804,9 +1943,10 @@ export default function Brandmaker() {
         // Down a phone nothing is turned: every thing is there once, in its first colours.
         <>
           {logo(brand)}
-          {wall(brand, 1)}
+          {wall(brand)}
           {brand.sale ? <ForSale /> : name(brand)}
           {palette(brand)}
+          {scene(brand)}
           {icon(brand)}
           {shirt(brand)}
           {phone(brand)}
@@ -1815,15 +1955,15 @@ export default function Brandmaker() {
           {chart(brand)}
         </>
       ) : (
-        // Six places. Four are turned with every version of a brand's grid. The logo's and the palette's are turned only from one brand
-        // to the next, and so is the place under the logo while what is there is the button: within a brand those three stay as they are.
+        // Six places, and each keeps its own time. The picture stays for as long as its brand does, and so does the button from one brand
+        // of the store to the next; the rest change on the slides PACE gives them, and all of them from one brand to another.
         <>
-          <Cell at="log" turned={turned} who={brand} set={0} id={brand.id} draw={logo} />
-          <Cell at="pat" turned={turned} who={brand} set={turned.on} id={version} draw={places.pat} />
-          <Cell at="top" turned={turned} who={brand} set={turned.on} id={version} draw={places.top} />
-          <Cell at="cor" turned={turned} who={brand} set={turned.on} id={version} draw={places.cor} />
-          <Cell at="sal" turned={turned} who={brand} set={turned.on} id={brand.sale ? "sale" : version} draw={places.sal} />
-          <Cell at="pal" turned={turned} who={brand} set={0} id={brand.id} draw={palette} />
+          <Cell at="pat" turned={turned} who={brand} set={0} id={brand.id} draw={places.pat} />
+          <Cell at="top" turned={turned} who={brand} set={state("top")} id={held("top")} draw={places.top} />
+          <Cell at="cor" turned={turned} who={brand} set={state("cor")} id={held("cor")} draw={places.cor} />
+          <Cell at="log" turned={turned} who={brand} set={state("log")} id={held("log")} draw={places.log} />
+          <Cell at="sal" turned={turned} who={brand} set={state("sal")} id={brand.sale ? "sale" : held("sal")} draw={places.sal} />
+          <Cell at="pal" turned={turned} who={brand} set={state("pal")} id={held("pal")} draw={places.pal} />
         </>
       )}
 

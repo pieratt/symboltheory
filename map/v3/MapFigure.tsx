@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BASE, NOTES, ROUND, STATES, type Pose } from "./notes";
+import { BASE, FORK, NOTES, ROUND, STATES, UPWARD, type Pose } from "./notes";
 import { buildWorld, worldCount } from "./world";
 
 /**
@@ -50,10 +50,10 @@ const CENTRES: Point[] = [
 ];
 /** Which side each room is on: the conscious is on the right. */
 const SIDE = [1, -1, 1, -1];
-const ROOMS = ["STUFF", "SYMBOLS", "IDOLS", "IDEALS"];
+const ROOMS = ["OBJECTS", "SYMBOLS", "IDOLS", "IDEALS"];
 /** The idol and the ideal are each a tetrahedron this large, in rooms; and the cube they are both cut from, gathered, has edges twice this. */
 const SOLID = 0.15;
-const SEED = 0.115;
+const SEED = 0.125;
 /**
  * Sizes, in rooms. The round in each room; how far apart things sit on the
  * small ring at each of its seats, so that a ring is as large as it has
@@ -72,13 +72,30 @@ const OTHER = 0.02;
 /** How far outside the box its two points stand, over the roof and under the floor; and how many others there are, half to each side of you. */
 const OUTSIDE = 0.4;
 /** And how far beyond those the last two stand: the source of good over myth, you under story. */
-const ABOVE = 0.75;
+const ABOVE = 0.5;
+/** How much higher the source stands once the three are under it. */
+const HIGHER = 0.14;
+/**
+ * The good, the true and the beautiful: a level triangle over the roof, the
+ * same on every side, and round the line from the source down. The lines that
+ * bind the three are myth. With the source over them they are a tripod. The
+ * good is nearest the eye; the true and the beautiful are behind it, on the
+ * unconscious side and the conscious.
+ */
+const TRINITY = 0.38;
+const TRIAD: [string, number, number, number][] = [
+  ["THE GOOD", 0, 0.04, TRINITY],
+  ["THE TRUE", -TRINITY * Math.sin(TAU / 6), 0.04, -TRINITY / 2],
+  ["THE BEAUTIFUL", TRINITY * Math.sin(TAU / 6), 0.04, -TRINITY / 2],
+];
 const BELOW = 0.3;
 /** Stuff and symbols before they are many: one cube, one asterisk, this large. */
-const ICON = 0.1;
+const ICON = SEED;
 /** The light round the source, in rooms. */
-const GLORY = 0.3;
+const GLORY = 0.26;
 const YOU = -1 - OUTSIDE;
+/** How far back a tetrahedron is tipped to be one of the two that fit in a cube seen corner on. */
+const TIP = Math.asin(1 / 3);
 const CROWD = 14;
 /** How many symbols one person holds. */
 const HOLD = 2;
@@ -210,6 +227,10 @@ export default function MapFigure() {
   const [stop, setStop] = useState(0);
   const stopRef = useRef(stop);
   stopRef.current = stop;
+  /** Which way the cube was last split: 0 across, into the lower storey; 1 up, into one column. */
+  const [way, setWay] = useState(0);
+  const wayRef = useRef(way);
+  wayRef.current = way;
   /** The figure's own, for the page to call: redraw for the state that is now set, and turn the box square again. */
   const wake = useRef<() => void>(() => {});
   const square = useRef<() => void>(() => {});
@@ -308,25 +329,28 @@ export default function MapFigure() {
         ringOf[thing.home].push(i);
         if (strayOf[thing.home] < 0) strayOf[thing.home] = i;
       });
-      // Things stand in an even lattice, three layers deep, each symbol's own beside one another.
+      // Things stand in one lattice that fills their room, evenly spaced
+      // across, down and back: a block of them, as true from the side or from
+      // above as from in front. Each symbol's own things are beside one another.
       {
         const order = things.map((_, i) => i).sort((a, b) => things[a].home - things[b].home || a - b);
-        // Two layers, the far one set in the gaps of the near, and each placed so that square on they fall on one even pattern.
-        const LAYERS = 2;
-        const per = Math.ceil(T / LAYERS);
-        const cols = Math.max(1, Math.ceil(Math.sqrt(per * 1.3)));
-        const rows = Math.max(1, Math.ceil(per / cols));
-        const pitch = Math.min(0.8 / cols, 0.62 / rows);
+        const cols = Math.max(1, Math.ceil(Math.cbrt(T)));
+        const rows = cols;
+        const deep = Math.max(1, Math.ceil(T / (cols * rows)));
+        // The same margin on all six sides of the room.
+        const SPAN = 0.72;
+        const pitch = SPAN / Math.max(1, cols - 1);
+        const back = SPAN / Math.max(1, deep - 1);
+        // Whatever places are over are left empty at the start of the furthest layer.
+        const over = cols * rows * deep - T;
         order.forEach((i, n) => {
-          const layer = Math.floor(n / per);
-          const c = (n % per) % cols;
-          const r = Math.floor((n % per) / cols);
-          const shift = layer ? pitch / 2 : 0;
-          const z = layer ? -0.2 : 0.2;
-          const seen = 1 - z / CAMERA;
-          thingX[i] = (CENTRES[0][0] - pitch / 4 + (c - (cols - 1) / 2) * pitch + shift) * seen;
-          thingY[i] = (CENTRES[0][1] - 0.03 + pitch / 4 + ((rows - 1) / 2 - r) * pitch - shift) * seen;
-          thingZ[i] = z;
+          const at = n + over;
+          const layer = Math.floor(at / (cols * rows));
+          const c = at % cols;
+          const r = Math.floor(at / cols) % rows;
+          thingX[i] = 0.5 + (c - (cols - 1) / 2) * pitch;
+          thingY[i] = -0.5 + ((rows - 1) / 2 - r) * pitch;
+          thingZ[i] = deep > 1 ? (layer - (deep - 1) / 2) * back : 0;
           thingLean[i] = 0;
           thingGirth[i] = 1;
         });
@@ -541,6 +565,9 @@ export default function MapFigure() {
     const tgt: Pose = { ...BASE };
     /** The stop the pose was last set for. */
     let shown = -1;
+    /** Where the two arrows of the choice are on the page, while they show. */
+    let forkAcross: [number, number] | null = null;
+    let forkUp: [number, number] | null = null;
     /** Things that have come in by themselves since the note began. */
     let dripped = 0;
 
@@ -709,7 +736,8 @@ export default function MapFigure() {
     /** Set the pose for the stop that is showing, and for whatever the pointer is on. */
     function retarget(snap: boolean) {
       const at = stopRef.current;
-      const pose: Pose = { ...BASE, marks: 0, ...STATES[ROUND[at % ROUND.length]] };
+      const state = at % ROUND.length === FORK && wayRef.current ? UPWARD : ROUND[at % ROUND.length];
+      const pose: Pose = { ...BASE, marks: 0, ...STATES[state] };
       Object.assign(tgt, pose);
       shown = at;
       if (snap || motion.matches) for (const key of AMOUNTS) cur[key] = tgt[key];
@@ -813,7 +841,7 @@ export default function MapFigure() {
       // ── The pose and the view, eased toward where they are meant to be ──
       const ease = still ? 1 : 1 - Math.exp(-dt * 5.2);
       for (const key of AMOUNTS) {
-        if (key === "symbols" || key === "things" || key === "extra" || key === "nest") continue;
+        if (key === "symbols" || key === "things" || key === "extra") continue;
         const off = tgt[key] - cur[key];
         if (Math.abs(off) < 0.002) cur[key] = tgt[key];
         else {
@@ -822,9 +850,6 @@ export default function MapFigure() {
         }
       }
       // Things and symbols come in one at a time, at a steady pace: things fast, symbols slowly.
-      // The nest closes slowly, one shell after another, and is gone quickly.
-      cur.nest = toward(cur.nest, tgt.nest, still ? 9 : dt * (tgt.nest > cur.nest ? 0.26 : 3));
-      if (cur.nest !== tgt.nest) moving = true;
       cur.symbols = toward(cur.symbols, tgt.symbols, still ? 99 : dt * (tgt.symbols > cur.symbols ? 2.2 : 16));
       cur.things = toward(cur.things, tgt.things, still ? 9 : dt * (tgt.things > cur.things ? 0.75 : 3));
       const short = tgt.extra - cur.extra;
@@ -853,6 +878,9 @@ export default function MapFigure() {
       }
       if (squaring) {
         rotY = Math.atan2(Math.sin(rotY), Math.cos(rotY));
+        tilt = Math.atan2(Math.sin(tilt), Math.cos(tilt));
+        spin = 0;
+        lean = 0;
         if (Math.abs(rotY) + Math.abs(tilt) < 0.003) {
           rotY = 0;
           tilt = 0;
@@ -863,18 +891,16 @@ export default function MapFigure() {
           moving = true;
         }
       } else if (!dragging && !still) {
-        // Let go, it goes on turning as a top does, a long while, and rights itself with a wobble.
-        if (Math.abs(spin) > 0.015) {
+        // Let go, it goes on turning whichever way it was sent, a long while. Nothing pulls it upright.
+        if (Math.abs(spin) + Math.abs(lean) > 0.015) {
           rotY += spin * dt;
-          spin *= Math.exp(-dt * 0.42);
-          moving = true;
-        } else spin = 0;
-        if (Math.abs(tilt) + Math.abs(lean) > 0.002) {
-          lean += (-tilt * 26 - lean * 4.2) * dt;
           tilt += lean * dt;
+          const slow = Math.exp(-dt * 0.42);
+          spin *= slow;
+          lean *= slow;
           moving = true;
         } else {
-          tilt = 0;
+          spin = 0;
           lean = 0;
         }
       }
@@ -896,13 +922,17 @@ export default function MapFigure() {
       const roof = storeyed ? rise : 0;
       const gather = smooth(cur.gather);
       const out = 1 - gather;
-      squeeze = mix(1, 0.5, gather);
+      /** The two columns, unconscious and conscious, come together as one. */
+      const col = smooth(cur.column);
+      /** How far out to its own side each thing stands. */
+      const spread = 1 - col;
+      squeeze = mix(1, 0.5, Math.max(gather, col));
       /** Gathered, everything is at the middle of the cube. */
       const sunk = -0.5 * gather;
       const apart = clamp(cur.apart, 0, 1);
       /** How squarely the front wall is turned to the eye. */
       const facing = cosY * cosT;
-      const sided = smooth((facing - 0.15) / 0.3);
+      const sided = cosY > 0 && cosT > 0 ? smooth((facing - 0.15) / 0.3) : 0;
       const overview = true;
       const noteNow = -1;
       /** The symbol that is lit, and the thing the pointer is on. */
@@ -914,44 +944,44 @@ export default function MapFigure() {
       const fall = smooth(cur.fall);
 
       // ── Where everything stands on the page ──
-      // The nest: one inside another, the good innermost, then ideals, symbols, idols, and stuff, which is the cube itself.
-      const nest = clamp(cur.nest, 0, 1);
-      const core = smooth(nest * 5);
-      const SHELLS: [string, number, number][] = [
-        ["IDEALS", 0.24, 3],
-        ["SYMBOLS", 0.33, 1],
-        ["IDOLS", 0.42, 2],
-      ];
-      /** How far each has closed in: the good, the three shells, and the cube. */
-      const closed = [0, 1, 2, 3, 4].map((n) => smooth(nest * 5 - n));
-      const shellAt = (half: number, grow: number) => {
-        const at: Point[] = [];
-        for (let k = 0; k < 8; k++) {
-          place(((k & 1 ? 1 : -1) * half * grow) / squeeze, -0.5 + (k & 2 ? 1 : -1) * half * grow, (k & 4 ? 1 : -1) * half * grow);
-          at.push([ox, oy]);
-        }
-        return at;
-      };
-      /** Stuff and symbols are one icon each until they burst: then each is a cloud. */
-      const burst = smooth(cur.burst);
-      const loose = smooth(cur.burst * 1.5);
-      const iconIn = (1 - burst) * out * apart;
+      // On the way back the two columns come together first: the idol and the
+      // ideal as the two tetrahedra of one star, in the upper room, and stuff
+      // and symbols as one cube with its diagonals, in the lower. Then the good
+      // comes down into the star; and then the star into the cube, which is
+      // the one cube that is left.
+      /** The good gone down into what is under it. */
+      const within = smooth(cur.nest);
+      /** A room: its left and right, its floor and ceiling, and half its depth. */
+      const roomBox = (q: number) => [Math.min(0, SIDE[q]), Math.max(0, SIDE[q]), q < 2 ? -1 : 0, q < 2 ? 0 : rise, DEPTH];
+      /** The one mark in the middle of the single cube, which all of it is gathered into. */
+      const marked = cur.hub * gather;
+      const idealAt: Point = [CENTRES[3][0] * out * up * spread, AT * rise * out + sunk];
+      const signAt: Point = [CENTRES[1][0] * out * spread, CENTRES[1][1] * out + sunk];
+      const idolAt: Point = [CENTRES[2][0] * out * up * spread, mix(AT, FALLEN, fall) * rise * out + sunk];
+      const stuffAt: Point = [CENTRES[0][0] * out * spread, CENTRES[0][1] * out + sunk];
+      /** Stuff and symbols are one mark each until they burst into many. */
+      const stuffOpen = clamp(cur.burst, 0, 1);
+      const signOpen = stuffOpen;
+      const burstStuff = smooth(stuffOpen);
+      const burstSign = burstStuff;
+      const cubeIn = Math.max(marked, (1 - burstStuff) * out * apart, (1 - burstStuff) * col);
+      const signIn = cubeIn;
       for (let k = 0; k < S; k++) {
-        symInk[k] = clamp(cur.symbols - k, 0, 1) * out * loose;
+        symInk[k] = clamp(cur.symbols - k, 0, 1) * out * smooth(signOpen * 1.5);
         let x = symX[k];
         let y = symY[k];
         if (k === lit) {
           x += LIFT[0] * lift;
           y += LIFT[1] * lift;
         }
-        place(mix(CENTRES[1][0], x, burst) * out, mix(CENTRES[1][1], y, burst) * out + sunk, symZ[k] * burst * out);
+        place(mix(signAt[0], x * out, burstSign), mix(signAt[1], y * out + sunk, burstSign), symZ[k] * burstSign * out);
         sx[k] = ox;
         sy[k] = oy;
       }
       // Any share of the things at all is at least one of them.
       const count = cur.things > 0.0005 ? Math.max(1, cur.things * T) : 0;
       for (let i = 0; i < T; i++) {
-        thingInk[i] = clamp(count - i, 0, 1) * out * loose;
+        thingInk[i] = clamp(count - i, 0, 1) * out * smooth(stuffOpen * 1.5);
         let x = thingX[i];
         let y = thingY[i];
         if (lit >= 0 && carries[i * S + lit]) {
@@ -962,41 +992,72 @@ export default function MapFigure() {
             y += Math.sin(turnOf(lit)) * STRAY * stray;
           }
         }
-        place(mix(CENTRES[0][0], x, burst) * out, mix(CENTRES[0][1], y, burst) * out + sunk, thingZ[i] * burst * out);
+        place(mix(stuffAt[0], x * out, burstStuff), mix(stuffAt[1], y * out + sunk, burstStuff), thingZ[i] * burstStuff * out);
         tx[i] = ox;
         ty[i] = oy;
       }
-      place(CENTRES[2][0] * out, mix(AT, FALLEN, fall) * rise * out + sunk, 0);
+      place(idolAt[0], idolAt[1], 0);
       const starX = ox;
       const starY = oy;
-      place(CENTRES[3][0] * out, AT * rise * out + sunk, 0);
+      place(idealAt[0], idealAt[1], 0);
       const idealX = ox;
       const idealY = oy;
       place(0, -0.5, 0);
       const hubX = ox;
       const hubY = oy;
-      // The two points outside begin at the middle of the cube, and go out of it: one down, one up.
-      // Nearest the box, story below and myth above; beyond them, you and the source of good.
-      place(0, mix(-0.5, YOU, smooth(cur.you)), 0);
+      // Story and you begin at the middle of the cube, and go down out of it.
+      const youOut = smooth(cur.you);
+      place(0, mix(-0.5, YOU, youOut), 0);
       const storyX = ox;
       const storyY = oy;
-      place(0, mix(-0.5, YOU - BELOW, smooth(cur.you)), 0);
+      place(0, mix(-0.5, YOU - BELOW, youOut), 0);
       const youX = ox;
       const youY = oy;
-      place(0, mix(-0.5, rise + OUTSIDE, smooth(cur.source)), 0);
+      const mythIn = clamp(cur.myth, 0, 1);
+      const mythOut = smooth(cur.myth);
+      // Myth comes up out of the middle of the roof, once the four rooms stand; and from the one column it goes back into the star.
+      const mythAt: Point = [mix(idealAt[0] * col, 0, mythOut), mix(mix(rise, idealAt[1], col), rise + OUTSIDE, mythOut)];
+      place(mythAt[0], mythAt[1], 0);
       const mythX = ox;
       const mythY = oy;
-      place(0, mix(-0.5, rise + OUTSIDE + ABOVE, smooth(cur.source)), 0);
+      // The three come out of myth, and go back into it.
+      const triadIn = clamp(cur.triad, 0, 1) * mythIn;
+      const triadOut = smooth(cur.triad) * mythOut;
+      const triadAt = TRIAD.map(([, x, y, z]) => {
+        place(mythAt[0] + (x * triadOut) / squeeze, mythAt[1] + y * triadOut, z * triadOut);
+        return [ox, oy] as Point;
+      });
+      // The good is the last to come: it rises out of myth, over the top of everything.
+      // On the way back it comes down into the star, and is the innermost thing of the one mark.
+      const risen = smooth(cur.source);
+      const goodAt: Point = [
+        mix(0, idealAt[0], within),
+        mix(rise + OUTSIDE + (ABOVE + HIGHER * triadOut) * risen, idealAt[1], within),
+      ];
+      place(goodAt[0], goodAt[1], 0);
       const sourceX = ox;
       const sourceY = oy;
+      // Its middle is empty: a hole, with nothing in it. Lines to it stop at the hole's edge.
+      const goodR = mix(GLORY * 0.5 * risen, SEED * 0.27, within);
+      const toMyth = Math.hypot(mythX - sourceX, mythY - sourceY);
+      const lip = Math.min(toMyth, goodR * R * 0.94);
+      const rimX = toMyth > 1 ? sourceX + ((mythX - sourceX) / toMyth) * lip : sourceX;
+      const rimY = toMyth > 1 ? sourceY + ((mythY - sourceY) / toMyth) * lip : sourceY;
+      /** The good as the source over the map: with its name, its line to myth, and its wheels. */
+      const sourceIn = risen * (1 - within);
+      /** Where on the hole's edge the line down to each of the three begins. */
+      const triadRim = triadAt.map(([x, y]) => {
+        const d = Math.hypot(x - sourceX, y - sourceY);
+        const lip = Math.min(d, goodR * R * 0.94);
+        return (d > 1 ? [sourceX + ((x - sourceX) / d) * lip, sourceY + ((y - sourceY) / d) * lip] : [sourceX, sourceY]) as Point;
+      });
       // Where the one cube and the one asterisk stand.
-      place(CENTRES[0][0] * out, CENTRES[0][1] * out + sunk, 0);
+      place(stuffAt[0], stuffAt[1], 0);
       const stuffX = ox;
       const stuffY = oy;
-      place(CENTRES[1][0] * out, CENTRES[1][1] * out + sunk, 0);
+      place(signAt[0], signAt[1], 0);
       const signX = ox;
       const signY = oy;
-      const sourceIn = cur.source;
       const idolIn = cur.idol * up * out;
       const idealIn = cur.ideal * up * out;
       thingR = clamp(THING * R, 3, 9);
@@ -1012,9 +1073,10 @@ export default function MapFigure() {
         for (let q = 0; q < 4; q++) {
           if (q >= 2 && !storeyed) continue;
           const room = (q < 2 ? 1 : rise) * Math.abs(cosT) * R;
-          const level = sided * apart * smooth((room - 40) / 16);
+          const level = sided * apart * spread * smooth((room - 40) / 16);
           if (level < 0.02) continue;
-          place((SIDE[q] < 0 ? -1 : 0) + 0.06, q < 2 ? 0 : rise, DEPTH);
+          const [left, , , top, deep] = roomBox(q);
+          place(left + 0.06, top, deep);
           titles.push([ROOMS[q], ox, oy + 12, level, ctx.measureText(ROOMS[q]).width, ""]);
         }
         if (spaced) ctx.letterSpacing = "0px";
@@ -1071,10 +1133,17 @@ export default function MapFigure() {
       round(roof);
       for (const x of [-1, 1]) for (const z of [-DEPTH, DEPTH]) run(x, -1, z, x, roof, z);
       ctx.stroke();
-      if (apart > 0.02) {
+      // The floor between the storeys; and the wall between the columns, while there are two.
+      const parted = apart * spread;
+      if (apart > 0.02 && storeyed) {
         ctx.strokeStyle = ink(0.28 * apart);
         ctx.beginPath();
-        if (storeyed) round(0);
+        round(0);
+        ctx.stroke();
+      }
+      if (parted > 0.02) {
+        ctx.strokeStyle = ink(0.28 * parted);
+        ctx.beginPath();
         for (const y of storeyed ? [-1, 0, roof] : [-1, 0]) run(0, y, -DEPTH, 0, y, DEPTH);
         for (const z of [-DEPTH, DEPTH]) run(0, -1, z, 0, roof, z);
         ctx.stroke();
@@ -1101,16 +1170,19 @@ export default function MapFigure() {
       if (shows(0, 1, 0)) round(roof);
       if (shows(0, -1, 0)) round(-1);
       ctx.stroke();
-      if (apart > 0.02) {
+      if (apart > 0.02 && storeyed) {
         ctx.strokeStyle = ink(0.9 * apart);
         ctx.beginPath();
         for (const end of [-1, 1]) {
-          if (shows(0, 0, end)) {
-            run(0, -1, end * DEPTH, 0, roof, end * DEPTH);
-            if (storeyed) run(-1, 0, end * DEPTH, 1, 0, end * DEPTH);
-          }
-          if (shows(end, 0, 0) && storeyed) run(end, 0, -DEPTH, end, 0, DEPTH);
+          if (shows(0, 0, end)) run(-1, 0, end * DEPTH, 1, 0, end * DEPTH);
+          if (shows(end, 0, 0)) run(end, 0, -DEPTH, end, 0, DEPTH);
         }
+        ctx.stroke();
+      }
+      if (parted > 0.02) {
+        ctx.strokeStyle = ink(0.9 * parted);
+        ctx.beginPath();
+        for (const end of [-1, 1]) if (shows(0, 0, end)) run(0, -1, end * DEPTH, 0, roof, end * DEPTH);
         if (shows(0, 1, 0)) run(0, roof, -DEPTH, 0, roof, DEPTH);
         if (shows(0, -1, 0)) run(0, -1, -DEPTH, 0, -1, DEPTH);
         ctx.stroke();
@@ -1165,13 +1237,14 @@ export default function MapFigure() {
           ctx.restore();
         };
         const tall = 1 + roof;
+        const lettered = apart * spread;
         // Read only from outside: a side seen from within the box is blank.
         const turnedOut = (nx: number, ny: number) => ny * sinT - nx * sinY * cosT;
         const sides: [string, number[], number[], number, number, number, number][] = [
-          ["POTENTIAL", [-1, roof, -DEPTH], [2, 0, 0], 2, apart * up, 0, 1],
-          ["ACTUAL", [-1, -1, -DEPTH], [2, 0, 0], 2, apart, 0, -1],
-          ["UNCONSCIOUS", [-1, -1, -DEPTH], [0, tall, 0], tall, apart, -1, 0],
-          ["CONSCIOUS", [1, -1, -DEPTH], [0, tall, 0], tall, apart, 1, 0],
+          ["POTENTIAL", [-1, roof, -DEPTH], [2, 0, 0], 2, lettered * up, 0, 1],
+          ["ACTUAL", [-1, -1, -DEPTH], [2, 0, 0], 2, lettered, 0, -1],
+          ["UNCONSCIOUS", [-1, -1, -DEPTH], [0, tall, 0], tall, lettered, -1, 0],
+          ["CONSCIOUS", [1, -1, -DEPTH], [0, tall, 0], tall, lettered, 1, 0],
         ];
         for (const [word, o, along, long, level, nx, ny] of sides) {
           face(word, o, along, [0, 0, 1], long, level * smooth(turnedOut(nx, ny) / 0.12));
@@ -1187,21 +1260,24 @@ export default function MapFigure() {
         ctx.stroke();
         ctx.globalCompositeOperation = "source-over";
       }
-      // The source is joined to what stands in the upper rooms, the idol and
-      // the ideal; as you are to what stands in the lower, by the lines below.
       ctx.lineWidth = line;
-      for (const [x, y, level] of [[starX, starY, idolIn], [idealX, idealY, idealIn]]) {
-        if (sourceIn * level < 0.02) continue;
-        ctx.strokeStyle = ink(0.85 * sourceIn * level);
+      // The three are bound to one another, a triangle: those three lines are myth.
+      if (triadIn > 0.02) {
+        ctx.strokeStyle = ink(0.85 * triadIn);
         ctx.beginPath();
-        rule(9020 + (x > mythX ? 1 : 0), mythX, mythY, x, y);
+        for (let k = 0; k < 3; k++) {
+          rule(9030 + k, triadAt[k][0], triadAt[k][1], triadAt[(k + 1) % 3][0], triadAt[(k + 1) % 3][1]);
+        }
         ctx.stroke();
       }
 
-      // Until there is an upper storey the source is joined to the four corners
-      // of the roof, and gathered, you to the four of the floor: two pyramids,
-      // whose points meet in the middle of the cube before they are drawn out.
-      for (const [px0, py0, y, level] of [[mythX, mythY, roof, (1 - up) * (1 - core)], [storyX, storyY, -1, gather]]) {
+      // Gathered, the eight corners of the cube are joined to its middle:
+      // four from the roof and four from the floor, two pyramids whose points
+      // meet there. Story, drawn down out of it, takes the floor's four with it.
+      for (const [px0, py0, y, level] of [
+        [mythX, mythY, roof, (1 - up) * Math.max(mythIn, gather)],
+        [storyX, storyY, -1, gather],
+      ]) {
         if (level < 0.02) continue;
         ctx.strokeStyle = ink(0.85 * level);
         ctx.beginPath();
@@ -1215,78 +1291,94 @@ export default function MapFigure() {
         ctx.stroke();
       }
 
-      // The map's two axes, outside the box. Over the roof, which side of the
-      // mind each column is; up the left edge, what each row is.
-      const axes = sided * apart;
+      // The map's two axes, set flat on the page outside the box, as they are
+      // on any two-by-two: over the top, which side of the mind each column
+      // is; down the left, what each row is. They stay however the box is
+      // turned, and go only where two of them would run into one another.
+      const axes = apart;
+      const columns: [string, number, number, number][] = [];
+      /** The box as it stands on the page. */
+      let hullTop = Infinity;
+      let hullLeft = Infinity;
+      let hullRight = -Infinity;
+      for (const x of [-1, 1]) {
+        for (const y of [-1, roof]) {
+          for (const z of [-DEPTH, DEPTH]) {
+            place(x, y, z);
+            hullTop = Math.min(hullTop, oy);
+            hullLeft = Math.min(hullLeft, ox);
+            hullRight = Math.max(hullRight, ox);
+          }
+        }
+      }
       if (axes > 0.02) {
         ctx.font = `700 12px ${family}`;
         if (spaced) ctx.letterSpacing = "1.6px";
         ctx.textBaseline = "alphabetic";
-        ctx.textAlign = "left";
-        ctx.fillStyle = ink(axes);
-        for (const side of [-1, 1]) {
-          // Whichever edge of the roof stands higher on the page: its middle, and how far it climbs.
-          let x = 0;
-          let y = Infinity;
-          let climb = 0;
-          for (const z of [-DEPTH, DEPTH]) {
-            place(0, roof, z);
-            const ax = ox;
-            const ay = oy;
-            place(side, roof, z);
-            if ((ay + oy) / 2 < y) {
-              x = Math.min(ax, ox);
-              y = (ay + oy) / 2;
-              climb = Math.abs(oy - ay) / 2;
-            }
-          }
-          ctx.fillText(side > 0 ? "CONSCIOUS" : "UNCONSCIOUS", x, y - climb - 9);
+        ctx.textAlign = "center";
+        const set = (word: string, wide: number, level: number) => {
+          ctx.globalCompositeOperation = "destination-out";
+          ctx.fillStyle = `rgba(0, 0, 0, ${clamp(level, 0, 1).toFixed(3)})`;
+          ctx.fillRect(-wide / 2 - 5, -12, wide + 10, 17);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.fillStyle = ink(level);
+          ctx.fillText(word, 0, 0);
+        };
+        const heads = [-1, 1].map((side) => {
+          place(side * 0.5, roof, 0);
+          const word = side > 0 ? "CONSCIOUS" : "UNCONSCIOUS";
+          return [word, ox, ctx.measureText(word).width] as [string, number, number];
+        });
+        let clearX = smooth((Math.abs(heads[1][1] - heads[0][1]) - (heads[0][2] + heads[1][2]) / 2 - 8) / 18);
+        // Turned or tipped far enough, the top of the box comes up to the three and the good: the names give way to them.
+        for (const [, x, wide] of heads) {
+          const y = hullTop - 16;
+          const beside = Math.max(Math.abs(x - sourceX) - wide / 2, 0);
+          const under = Math.max(y - 12 - sourceY, sourceY - y - 5, 0);
+          const glory = Math.hypot(beside, under) - GLORY * 1.5 * R * risen;
+          clearX = Math.min(clearX, mix(1, smooth(glory / 14), sourceIn));
+          const xs = triadAt.map((p) => p[0]);
+          const ys = triadAt.map((p) => p[1]);
+          const byThree = Math.max(
+            x - wide / 2 - Math.max(...xs) - 100,
+            Math.min(...xs) - 70 - x - wide / 2,
+            y - 12 - Math.max(...ys) - 8,
+            Math.min(...ys) - 8 - y - 5
+          );
+          clearX = Math.min(clearX, mix(1, smooth(byThree / 8), triadIn));
         }
-        const rows: [string, number, number][] = [
-          ["ACTUAL", -1, 1],
-          ["POTENTIAL", 0, smooth((rise * R - 80) / 30)],
-        ];
-        for (const [word, y, level] of rows) {
-          if (level * axes < 0.02) continue;
-          let x = Infinity;
-          let at = 0;
-          for (const side of [-1, 1]) {
-            for (const z of [-DEPTH, DEPTH]) {
-              place(side, y, z);
-              if (ox < x) {
-                x = ox;
-                at = oy;
-              }
-            }
-          }
+        for (const [word, x, wide] of heads) {
+          const level = axes * spread * clearX;
+          columns.push([word, x, hullTop - 16, level]);
+          if (level < 0.02) continue;
           ctx.save();
-          ctx.translate(x - 10, at);
+          ctx.translate(x, hullTop - 16);
+          set(word, wide, level);
+          ctx.restore();
+        }
+        const rows = (
+          [
+            ["ACTUAL", -0.5, 1],
+            ["POTENTIAL", rise / 2, smooth((rise * R - 80) / 30)],
+          ] as [string, number, number][]
+        ).map(([word, y, level]) => {
+          place(0, y, 0);
+          return [word, oy, ctx.measureText(word).width, level] as [string, number, number, number];
+        });
+        const clearY =
+          rows[1][3] > 0.02 ? smooth((Math.abs(rows[1][1] - rows[0][1]) - (rows[0][2] + rows[1][2]) / 2 - 8) / 18) : 1;
+        for (const [word, y, wide, level] of rows) {
+          if (level * axes * clearY < 0.02) continue;
+          ctx.save();
+          ctx.translate(hullLeft - 14, y);
           ctx.rotate(-Math.PI / 2);
-          ctx.fillStyle = ink(axes * level);
-          ctx.fillText(word, 1, 0);
+          set(word, wide, axes * level * clearY);
           ctx.restore();
         }
         if (spaced) ctx.letterSpacing = "0px";
         ctx.textAlign = "left";
       }
 
-      // The balls of things: each seen as its round edge, from wherever it is looked at.
-      const ballInk = 0;
-      if (ballInk > 0.02) {
-        ctx.lineWidth = 0.7 * line;
-        ctx.setLineDash([2.6 * line, 3.4 * line]);
-        ctx.strokeStyle = ink(0.42 * ballInk);
-        ctx.beginPath();
-        for (let k = 0; k < S; k++) {
-          if (!ballR[k]) continue;
-          place(mix(CENTRES[0][0], ballX[k], burst) * out, mix(CENTRES[0][1], ballY[k], burst) * out + sunk, ballZ[k] * burst * out);
-          const r = (ballR[k] * burst * R * CAMERA) / (CAMERA - od);
-          ctx.moveTo(ox + r, oy);
-          ctx.arc(ox, oy, r, 0, TAU);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
       // The net of symbols.
       if (out > 0.02) {
         ctx.lineWidth = 0.8 * line;
@@ -1389,12 +1481,6 @@ export default function MapFigure() {
       }
       // The idol to the ideal; and to its own mark.
       ctx.lineWidth = line;
-      if (cur.di * idolIn * idealIn > 0.01) {
-        ctx.strokeStyle = ink(cur.di * idolIn * idealIn);
-        ctx.beginPath();
-        rule(9001, starX, starY, idealX, idealY);
-        ctx.stroke();
-      }
       if (cur.ds * idolIn > 0.01 && lit >= 0) {
         ctx.strokeStyle = ink(0.9 * cur.ds * idolIn * symInk[lit]);
         ctx.beginPath();
@@ -1428,15 +1514,15 @@ export default function MapFigure() {
         ctx.stroke();
       }
 
-      // ── The energy: dotted, with an arrow going down every edge from the
-      // source of good to you; and narrative, a dotted way round the outside. ──
+      // ── The good going down. The main ways are dotted and drift slowly; and a
+      // few arrows, each in its own time and never together, go the whole way
+      // from the source, by one way or another, to you. ──
       const flow = smooth(cur.flow);
       if (flow > 0.02) {
         if (!still) {
           clock += dt;
           moving = true;
         }
-        const beat = (clock * 0.55) % 1;
         const head = (x: number, y: number, ux: number, uy: number, size: number, level: number) => {
           ctx.fillStyle = ink(level);
           ctx.beginPath();
@@ -1446,65 +1532,117 @@ export default function MapFigure() {
           ctx.closePath();
           ctx.fill();
         };
-        const stream = (x0: number, y0: number, x1: number, y1: number, level: number, size: number) => {
-          const len = Math.hypot(x1 - x0, y1 - y0);
-          if (len < 4 || level < 0.02) return;
-          ctx.setLineDash([1.3 * line, 4.2 * line]);
-          ctx.lineDashOffset = -clock * 26;
-          ctx.lineWidth = 1.4 * line;
-          ctx.strokeStyle = ink(0.9 * level);
+        const dotted = (x0: number, y0: number, x1: number, y1: number, level: number, over: boolean) => {
+          if (level < 0.02) return;
+          if (over) {
+            // The line that was there gives way to it.
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.lineWidth = 3 * line;
+            ctx.strokeStyle = `rgba(0, 0, 0, ${clamp(level, 0, 1).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.lineTo(x1, y1);
+            ctx.stroke();
+            ctx.globalCompositeOperation = "source-over";
+          }
+          ctx.setLineDash([1.3 * line, 4.6 * line]);
+          ctx.lineDashOffset = -clock * 6;
+          ctx.lineWidth = 1.3 * line;
+          ctx.strokeStyle = ink(0.85 * level);
           ctx.beginPath();
           ctx.moveTo(x0, y0);
           ctx.lineTo(x1, y1);
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.lineDashOffset = 0;
-          // The arrow swells as it goes, and is gone at either end.
-          const swell = Math.sin(Math.PI * beat);
-          const ux = (x1 - x0) / len;
-          const uy = (y1 - y0) / len;
-          head(x0 + ux * len * beat, y0 + uy * len * beat, ux, uy, size * (0.5 + 0.7 * swell), level * Math.min(1, swell * 3));
         };
-        const large = 5.2 * unit;
-        const small = 3.2 * unit;
-        stream(sourceX, sourceY, mythX, mythY, flow * cur.source, large);
-        stream(mythX, mythY, starX, starY, flow * cur.source * idolIn, large);
-        stream(mythX, mythY, idealX, idealY, flow * cur.source * idealIn, large);
-        for (let i = 0; i < T; i += 6) {
-          if (thingInk[i] < 0.5) continue;
-          stream(starX, starY, tx[i], ty[i], flow * idolIn, small);
-          stream(tx[i], ty[i], storyX, storyY, flow * cur.you, small);
+        // All of it goes through the three, and none of it through the rooms.
+        for (let k = 0; k < 3; k++) {
+          dotted(triadRim[k][0], triadRim[k][1], triadAt[k][0], triadAt[k][1], flow * sourceIn * triadIn, false);
         }
-        for (let k = 0; k < S; k++) {
-          if (symInk[k] < 0.5) continue;
-          stream(idealX, idealY, sx[k], sy[k], flow * idealIn, small);
-          stream(sx[k], sy[k], storyX, storyY, flow * cur.you, small);
-        }
-        stream(storyX, storyY, youX, youY, flow * cur.you, large);
+        dotted(storyX, storyY, youX, youY, flow * cur.you, false);
 
-        // Narrative: from myth to the roof's four corners, down the box's four upright edges, and in to story.
-        const told = flow * cur.source * cur.you * out;
+        // Narrative: from the three to the roof's four corners, down the box's four upright edges, and in to
+        // story. The good has the two corners nearest the eye; the true and the beautiful one each, behind.
+        const told = flow * mythIn * cur.you * out;
+        const story: Point = [storyX, storyY];
+        const you: Point = [youX, youY];
+        const ways: Point[][] = [];
+        let nx = -Infinity;
+        let ny = 0;
         if (told > 0.02) {
-          let nx = -Infinity;
-          let ny = 0;
           for (const x of [-1, 1]) {
             for (const z of [-DEPTH, DEPTH]) {
               place(x, roof, z);
-              const hx = ox;
-              const hy = oy;
+              const high: Point = [ox, oy];
               place(x, -1, z);
-              const lx = ox;
-              const ly = oy;
-              stream(mythX, mythY, hx, hy, told, large);
-              stream(hx, hy, lx, ly, told, large);
-              stream(lx, ly, storyX, storyY, told, large);
-              if ((hx + lx) / 2 > nx) {
-                nx = (hx + lx) / 2;
-                ny = (hy + ly) / 2;
+              const low: Point = [ox, oy];
+              const k = z > 0 ? 0 : x < 0 ? 1 : 2;
+              dotted(triadAt[k][0], triadAt[k][1], high[0], high[1], told, false);
+              dotted(high[0], high[1], low[0], low[1], told, false);
+              dotted(low[0], low[1], storyX, storyY, told, false);
+              ways.push([triadRim[k], triadAt[k], high, low, story, you]);
+              if ((high[0] + low[0]) / 2 > nx) {
+                nx = (high[0] + low[0]) / 2;
+                ny = (high[1] + low[1]) / 2;
               }
             }
           }
-          // Its name, up its right side.
+        }
+        // Two arrows to a way, each on its own clock.
+        ways.push(...ways);
+        // An arrow takes a long while to come down, and then the way is empty for a while.
+        const size = 4.4 * unit;
+        ways.forEach((way, j) => {
+          const cycle = 1.5 + 1.2 * jot(j, 91);
+          const took = 12 + 6 * jot(j, 93);
+          const u = (clock / took + jot(j, 92) * cycle) % cycle;
+          if (u >= 1) return;
+          const lens: number[] = [];
+          let total = 0;
+          for (let n = 0; n + 1 < way.length; n++) {
+            const d = Math.hypot(way[n + 1][0] - way[n][0], way[n + 1][1] - way[n][1]);
+            lens.push(d);
+            total += d;
+          }
+          let far = u * total;
+          let n = 0;
+          while (n < lens.length - 1 && far > lens[n]) {
+            far -= lens[n];
+            n++;
+          }
+          const len = lens[n] || 1;
+          const f = clamp(far / len, 0, 1);
+          head(
+            mix(way[n][0], way[n + 1][0], f),
+            mix(way[n][1], way[n + 1][1], f),
+            (way[n + 1][0] - way[n][0]) / len,
+            (way[n + 1][1] - way[n][1]) / len,
+            size,
+            flow * clamp(Math.min(u, 1 - u) * 16, 0, 1)
+          );
+        });
+        // The columns' names stay clear of the ways that pass them.
+        if (told > 0.02) {
+          ctx.font = `700 12px ${family}`;
+          if (spaced) ctx.letterSpacing = "1.6px";
+          ctx.textBaseline = "alphabetic";
+          ctx.textAlign = "center";
+          for (const [word, x, y, level] of columns) {
+            if (level < 0.02) continue;
+            const wide = ctx.measureText(word).width;
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.fillStyle = `rgba(0, 0, 0, ${clamp(told * level, 0, 1).toFixed(3)})`;
+            ctx.fillRect(x - wide / 2 - 5, y - 12, wide + 10, 17);
+            ctx.globalCompositeOperation = "source-over";
+            ctx.fillStyle = ink(level);
+            ctx.fillText(word, x, y);
+          }
+          ctx.textAlign = "left";
+          if (spaced) ctx.letterSpacing = "0px";
+        }
+        // Narrative's name, up its right side.
+        if (told * sided > 0.02) {
           ctx.save();
           ctx.translate(nx + 16, ny);
           ctx.rotate(-Math.PI / 2);
@@ -1512,7 +1650,7 @@ export default function MapFigure() {
           if (spaced) ctx.letterSpacing = "1.6px";
           ctx.textAlign = "center";
           ctx.textBaseline = "alphabetic";
-          ctx.fillStyle = ink(told);
+          ctx.fillStyle = ink(told * sided);
           ctx.fillText("NARRATIVE", 0, 0);
           if (spaced) ctx.letterSpacing = "0px";
           ctx.restore();
@@ -1520,14 +1658,43 @@ export default function MapFigure() {
         }
       }
 
-      // ── Stuff and symbols as one mark each: a cube, and the asterisk of its four diagonals.
-      // Story is joined to both, and they to each other, as the clouds will be. ──
+      // ── Stuff as one cube, and symbols as one asterisk, the cube's four diagonals.
+      // It is what the lower rooms hold before they are many; it is what the one
+      // mark in the middle of the single cube is made of, with the two
+      // tetrahedra; and it is what the nest takes back. ──
       /** A cube's corner, the cube turned so that one corner is toward the eye and its upright edges stay upright. */
       const turnedBy = (a: number) => (x: number, y: number, z: number) => {
         const x1 = (x - z) * Math.SQRT1_2;
         const z1 = (x + z) * Math.SQRT1_2;
         return [x1 * a, (y * 0.8165 - z1 * 0.57735) * a, (y * 0.57735 + z1 * 0.8165) * a];
       };
+      const cornersOf = (at: Point, half: number) => {
+        const turned = turnedBy(half);
+        const pts: Point[] = [];
+        for (let k = 0; k < 8; k++) {
+          const [x, y, z] = turned(k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1);
+          place(at[0] + x / squeeze, at[1] + y, z);
+          pts.push([ox, oy]);
+        }
+        return pts;
+      };
+      // Round the one mark, other lines stop short; and round the star and the cube, in the one column.
+      for (const [at, level] of [
+        [[0, sunk], marked],
+        [idealAt, col * out * up],
+        [stuffAt, col * out],
+      ] as [Point, number][]) {
+        if (level < 0.02) continue;
+        place(at[0], at[1], 0);
+        ctx.globalAlpha = level;
+        ctx.fillStyle = paper;
+        ctx.beginPath();
+        ctx.arc(ox, oy, SEED * 1.95 * R, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      // While they are one mark each, story is joined to both, and they to each other.
+      const iconIn = (1 - smooth(cur.burst)) * out * apart;
       if (iconIn > 0.02) {
         ctx.lineWidth = 0.8 * line;
         ctx.strokeStyle = ink(0.75 * iconIn);
@@ -1541,46 +1708,59 @@ export default function MapFigure() {
           ctx.moveTo(storyX, storyY);
           ctx.lineTo(stuffX, stuffY);
           ctx.stroke();
-          ctx.setLineDash([1.6 * line, 2.8 * line]);
-          ctx.beginPath();
-          ctx.moveTo(storyX, storyY);
-          ctx.lineTo(signX, signY);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-        // As they burst they swell and go.
-        const turned = turnedBy(ICON * (1 + 1.4 * burst));
-        const cornersAt = (q: number) => {
-          const at: Point[] = [];
-          for (let k = 0; k < 8; k++) {
-            const [x, y, z] = turned(k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1);
-            place(CENTRES[q][0] * out + x / squeeze, CENTRES[q][1] * out + sunk + y, z);
-            at.push([ox, oy]);
+          // To the symbols it is dashed, while they stand apart from stuff.
+          if (spread > 0.02) {
+            ctx.strokeStyle = ink(0.8 * iconIn * cur.you * spread);
+            ctx.setLineDash([1.6 * line, 2.8 * line]);
+            ctx.beginPath();
+            ctx.moveTo(storyX, storyY);
+            ctx.lineTo(signX, signY);
+            ctx.stroke();
+            ctx.setLineDash([]);
           }
-          return at;
+        }
+      }
+      ctx.lineJoin = "round";
+      if (cubeIn > 0.02) {
+        // Stuff: the cube, as its outline from wherever it is seen. As it bursts it swells and goes.
+        const rim = outlineOf(cornersOf(stuffAt, ICON * (1 + 1.4 * burstStuff)));
+        const trace = () => {
+          ctx.beginPath();
+          rim.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.closePath();
         };
-        ctx.globalAlpha = iconIn;
-        ctx.lineJoin = "round";
-        // Stuff: the cube, as its outline from wherever it is seen.
-        const rim = outlineOf(cornersAt(0));
-        ctx.fillStyle = paper;
-        ctx.beginPath();
-        rim.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.closePath();
-        ctx.fill();
+        // Alone in its room it is white, and hides what is behind it. Holding the rest, it is only its edge.
+        const whole = out * spread;
+        if (whole > 0.02) {
+          ctx.globalAlpha = cubeIn * whole;
+          ctx.fillStyle = paper;
+          trace();
+          ctx.fill();
+          shapes.push(rim);
+          shapeInk = cubeIn * whole;
+        }
+        ctx.globalAlpha = cubeIn;
         ctx.lineWidth = 1.8 * line;
         ctx.strokeStyle = ink(0.95);
+        trace();
         ctx.stroke();
-        shapes.push(rim);
-        shapeInk = iconIn;
+        ctx.globalAlpha = 1;
+      }
+      if (signIn > 0.02) {
         // Symbols: the lines within it, corner to far corner.
-        const arms = cornersAt(1);
-        ctx.fillStyle = paper;
-        ctx.beginPath();
-        ctx.arc(signX, signY, ICON * 0.5 * R, 0, TAU);
-        ctx.fill();
+        const arms = cornersOf(signAt, ICON * (1 + 1.4 * burstSign));
+        const alone = out * spread;
+        if (alone > 0.02) {
+          ctx.globalAlpha = signIn * alone;
+          ctx.fillStyle = paper;
+          ctx.beginPath();
+          ctx.arc(signX, signY, ICON * 0.5 * R, 0, TAU);
+          ctx.fill();
+        }
+        ctx.globalAlpha = signIn;
         ctx.lineCap = "butt";
         ctx.lineWidth = 1.6 * line;
+        ctx.strokeStyle = ink(0.95);
         ctx.beginPath();
         for (let k = 0; k < 4; k++) {
           ctx.moveTo(arms[k][0], arms[k][1]);
@@ -1722,13 +1902,16 @@ export default function MapFigure() {
       }
 
       // ── The idol and the ideal: a tetrahedron each. The idol's points down
-      // and is solid; the ideal's points up and is only its edges. ──
+      // and is solid; the ideal's points up and is only its edges. In the one
+      // mark, and in the one column, they are the two that fit in one cube seen
+      // corner on, and both are only their edges, so that what is inside shows. ──
       const capSize = clamp(R * 0.0335, 8, 11.5);
       const capInk = smooth((R - 120) / 40);
       const FACES = [[0, 1, 2], [0, 2, 3], [0, 3, 1], [1, 2, 3]];
       const EDGES = [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [3, 1]];
       const TONES = [1, 0.62, 0.34, 0.8];
-      const solid = (cx0: number, cy0: number, cz0: number, corners: number[][], level: number, full: boolean, weight: number) => {
+      /** One tetrahedron: how solid it is, how heavy its edges, and how much it hides what is behind it. */
+      const solid = (cx0: number, cy0: number, cz0: number, corners: number[][], level: number, full: number, weight: number, hides: number) => {
         const at: number[][] = [];
         for (const [x, y, z] of corners) {
           place(cx0 + x / squeeze, cy0 + y, cz0 + z);
@@ -1737,14 +1920,17 @@ export default function MapFigure() {
         place(cx0, cy0, cz0);
         const mid = od;
         const near = FACES.map((f) => (at[f[0]][2] + at[f[1]][2] + at[f[2]][2]) / 3 > mid);
-        ctx.globalAlpha = level;
         ctx.lineJoin = "round";
-        ctx.fillStyle = paper;
-        ctx.beginPath();
-        outlineOf(at.map((p) => [p[0], p[1]] as Point)).forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.closePath();
-        ctx.fill();
-        if (full) {
+        if (hides > 0.02) {
+          ctx.globalAlpha = level * hides;
+          ctx.fillStyle = paper;
+          ctx.beginPath();
+          outlineOf(at.map((p) => [p[0], p[1]] as Point)).forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (full > 0.02) {
+          ctx.globalAlpha = level * full;
           FACES.forEach((f, k) => {
             if (!near[k]) return;
             ctx.fillStyle = ink(TONES[k]);
@@ -1755,8 +1941,10 @@ export default function MapFigure() {
             ctx.closePath();
             ctx.fill();
           });
-        } else {
+        }
+        if (full < 0.98) {
           // The edges that are behind, faintly.
+          ctx.globalAlpha = level * (1 - full);
           ctx.lineWidth = 0.6 * weight * line;
           ctx.strokeStyle = ink(0.5);
           ctx.beginPath();
@@ -1766,6 +1954,7 @@ export default function MapFigure() {
           }
           ctx.stroke();
         }
+        ctx.globalAlpha = level;
         ctx.lineWidth = 1.4 * weight * line;
         ctx.strokeStyle = ink(0.95);
         ctx.beginPath();
@@ -1779,26 +1968,79 @@ export default function MapFigure() {
         ctx.stroke();
         ctx.globalAlpha = 1;
       };
-      /** The corners of a tetrahedron stood on its base, or on its point. */
-      const upright = (r: number, way: number) => {
+      /** The corners of a tetrahedron stood on its base, or on its point; turned about its upright, and tipped back. */
+      const upright = (r: number, way: number, turn = 0, tip = 0) => {
         const corners = [[0, r * way, 0]];
         for (let j = 0; j < 3; j++) {
-          const t = Math.PI / 2 + (j * TAU) / 3;
+          const t = Math.PI / 2 + turn + (j * TAU) / 3;
           corners.push([Math.cos(t) * r * 0.943, (-r / 3) * way, Math.sin(t) * r * 0.943]);
         }
-        return corners;
+        const c = Math.cos(tip);
+        const s = Math.sin(tip);
+        return corners.map(([x, y, z]) => [x, y * c + z * s, -y * s + z * c]);
       };
-      if (idolIn > 0.02) solid(CENTRES[2][0] * out, mix(AT, FALLEN, fall) * rise * out + sunk, 0, upright(SOLID * mix(0.5, 1, idolIn), -1), idolIn, true, 1);
-      if (idealIn > 0.02) solid(CENTRES[3][0] * out, AT * rise * out + sunk, 0, upright(SOLID * mix(0.5, 1, idealIn), 1), idealIn, false, 1);
-      // Who the idol is, and what the ideal is: over their rounds.
+      // Each is the same thing in its room, in the star and in the mark: it only turns, and is as large as the cube needs.
+      const SQ3 = Math.sqrt(3);
+      const idolShown = Math.max(idolIn, marked, col * cur.idol);
+      const idealShown = Math.max(idealIn, marked, col * cur.ideal);
+      const idolTurn = Math.max(gather, col);
+      const idealTurn = idolTurn;
+      // The idol is the ideal turned inside out: every point of the one has its opposite in the other.
+      // Its corners are put in the order that turns its white side to the front.
+      const idolCorners = ((c) => [c[0], c[3], c[1], c[2]])(
+        upright(mix(SOLID * mix(0.5, 1, idolShown), SEED * SQ3, idolTurn), -1, Math.PI / 3, TIP * idolTurn)
+      );
+      const idealCorners = upright(mix(SOLID * mix(0.5, 1, idealShown), SEED * SQ3, idealTurn), 1, 0, TIP * idealTurn);
+      // And each point is joined to its opposite: four lines, which cross midway between the two.
+      const tied = cur.di * idolIn * idealIn;
+      if (tied > 0.01) {
+        ctx.lineWidth = line;
+        ctx.strokeStyle = ink(0.85 * tied);
+        ctx.beginPath();
+        [0, 3, 1, 2].forEach((other, k) => {
+          const [ax, ay, az] = idealCorners[k];
+          place(idealAt[0] + ax / squeeze, idealAt[1] + ay, az);
+          const fromX = ox;
+          const fromY = oy;
+          const [bx, by, bz] = idolCorners[other];
+          place(idolAt[0] + bx / squeeze, idolAt[1] + by, bz);
+          rule(9001 + k, fromX, fromY, ox, oy);
+        });
+        ctx.stroke();
+      }
+      if (idolShown > 0.02) {
+        solid(
+          idolAt[0],
+          idolAt[1],
+          0,
+          idolCorners,
+          idolShown,
+          1 - idolTurn,
+          mix(1, 0.8, idolTurn),
+          1 - idolTurn
+        );
+      }
+      if (idealShown > 0.02) {
+        solid(
+          idealAt[0],
+          idealAt[1],
+          0,
+          idealCorners,
+          idealShown,
+          0,
+          mix(1, 0.8, idealTurn),
+          1 - idealTurn
+        );
+      }
+      // Who the idol is, and what the ideal is: over them, while they stand in their own rooms.
       if (capInk > 0.02) {
         ctx.font = `${capSize.toFixed(2)}px ${family}`;
         if (spaced) ctx.letterSpacing = "0.18px";
         ctx.textAlign = "center";
         ctx.textBaseline = "alphabetic";
         const caps: [string, number, number][] = [
-          [idol.toUpperCase(), CENTRES[2][0], idolIn * cur.hoops],
-          [ideal.toUpperCase(), CENTRES[3][0], idealIn],
+          [idol.toUpperCase(), CENTRES[2][0], idolIn * cur.hoops * (1 - smooth(cur.column * 3))],
+          [ideal.toUpperCase(), CENTRES[3][0], idealIn * (1 - smooth(cur.column * 3))],
         ];
         for (const [word, x, level] of caps) {
           if (level * capInk < 0.02) continue;
@@ -1815,99 +2057,27 @@ export default function MapFigure() {
         ctx.textAlign = "left";
       }
 
-      // ── The point in the middle, where the four rooms meet. Before they
-      // come apart it is all there is: one thing, which is also a symbol. ──
-      // A cube seen corner on, whose edges are the outline of stuff and, inside
-      // it, the six strokes of a symbol; and the two tetrahedra cut from that
-      // same cube, the ideal's pointing up and the idol's down. It is a solid
-      // thing, and turns with the box.
-      const rayIn = Math.max(cur.source, gather);
-      const dotIn = Math.max(cur.you, gather);
-      if (cur.hub * gather > 0.02) {
-        const a = SEED * mix(0.5, 1, gather);
-        const level = cur.hub * gather;
-        // The lines from the box's corners stop short of it.
-        ctx.globalAlpha = level;
-        ctx.fillStyle = paper;
-        ctx.beginPath();
-        ctx.arc(hubX, hubY, a * 2.75 * R, 0, TAU);
-        ctx.fill();
-        // Turned so that one corner is toward the eye and its upright edges stay upright.
-        const turned = turnedBy(a);
-        const corner: number[][] = [];
-        for (let k = 0; k < 8; k++) {
-          const [x, y, z] = turned(k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1);
-          place(x / squeeze, -0.5 + y, z);
-          corner.push([ox, oy]);
-        }
-        // Its outline, heavily; and the six edges that run in to its two far corners, lighter.
-        ctx.lineJoin = "round";
-        for (const inner of [false, true]) {
-          ctx.lineWidth = (inner ? 1 : 1.7) * line;
-          ctx.strokeStyle = ink(inner ? 0.8 : 0.95);
-          ctx.beginPath();
-          for (let p = 0; p < 8; p++) {
-            for (const bit of [1, 2, 4]) {
-              const q = p ^ bit;
-              if (q < p || (p === 0 || p === 7 || q === 0 || q === 7) !== inner) continue;
-              ctx.moveTo(corner[p][0], corner[p][1]);
-              ctx.lineTo(corner[q][0], corner[q][1]);
-            }
-          }
-          ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-        // The corners with an even count of minus signs are one tetrahedron, the rest the other.
-        const pick = (which: number[]) => which.map((k) => turned(k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1));
-        solid(0, -0.5, 0, pick([0, 3, 5, 6]), level, false, 0.8);
-        solid(0, -0.5, 0, pick([7, 2, 4, 1]), level, false, 0.8);
-      }
-      if (nest > 0.004) {
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        const small = clamp(R * 0.042, 7.5, 11);
-        SHELLS.forEach(([word, half], n) => {
-          const level = closed[n + 1];
-          if (level < 0.02) return;
-          const at = shellAt(half, mix(1.7, 1, level));
-          ctx.lineWidth = 0.9 * line;
-          ctx.strokeStyle = ink(0.85 * level);
-          ctx.beginPath();
-          for (let p = 0; p < 8; p++) {
-            for (const bit of [1, 2, 4]) {
-              const q = p ^ bit;
-              if (q < p) continue;
-              ctx.moveTo(at[p][0], at[p][1]);
-              ctx.lineTo(at[q][0], at[q][1]);
-            }
-          }
-          ctx.stroke();
-          // Its name, in the top left corner of its near wall.
-          ctx.font = `700 ${small.toFixed(1)}px ${BOLD}`;
-          ctx.fillStyle = ink(level);
-          ctx.fillText(word, at[6][0] + 3.5, at[6][1] + 3);
-        });
-        if (closed[4] > 0.02) {
-          place(-1, 0, DEPTH);
-          ctx.font = `700 ${small.toFixed(1)}px ${BOLD}`;
-          ctx.fillStyle = ink(closed[4]);
-          ctx.fillText("STUFF", ox + 3.5, oy + 3);
-        }
-        if (closed[0] > 0.02) {
-          place(0, -0.5 - 0.15, 0);
-          ctx.font = `700 ${(small * 0.72).toFixed(1)}px ${BOLD}`;
-          ctx.textAlign = "center";
-          ctx.fillStyle = ink(closed[0] * (1 - smooth(cur.source)));
-          ctx.fillText("ABSOLUTE GOOD", ox, oy);
-          ctx.textAlign = "left";
-        }
-        ctx.textBaseline = "middle";
-      }
-      // The source's rays, which begin round that cube and go up with the
-      // source: they point every way, and have nothing in the middle of them.
-      // One line from myth up to the source, and one from story down to you.
+      // ── The good. Rays in order, with nothing in the middle of them: the
+      // middle is a hole, and nothing of the good is drawn in it. Risen, it has wheels
+      // of glass round it, each wider than the last, until they are round
+      // whoever is looking. In the star, and in the one mark, it is small, and
+      // innermost. ──
+      // Its lines down to the three, theirs to the roof, and one from story down to you: all dotted while the good runs.
       ctx.lineWidth = line;
-      for (const [x0, y0, x1, y1, level] of [[mythX, mythY, sourceX, sourceY, cur.source], [storyX, storyY, youX, youY, cur.you]]) {
+      /** The roof's four corners on the page, and which of the three each is under: the good has the two nearest the eye. */
+      const roofAt: [number, number, number][] = [];
+      for (const x of [-1, 1]) {
+        for (const z of [-DEPTH, DEPTH]) {
+          place(x, roof, z);
+          roofAt.push([ox, oy, z > 0 ? 0 : x < 0 ? 1 : 2]);
+        }
+      }
+      for (const [x0, y0, x1, y1, level] of [
+        // Nothing comes from the source but through the three; and from them it goes to the roof's corners, round the outside.
+        ...triadAt.map(([x, y], k) => [x, y, triadRim[k][0], triadRim[k][1], sourceIn * triadIn * (1 - flow)]),
+        ...roofAt.map(([x, y, k]) => [triadAt[k][0], triadAt[k][1], x, y, triadIn * out * (1 - flow)]),
+        [storyX, storyY, youX, youY, cur.you * (1 - flow)],
+      ]) {
         if (level < 0.02) continue;
         ctx.strokeStyle = ink(0.85 * level);
         ctx.beginPath();
@@ -1915,126 +2085,236 @@ export default function MapFigure() {
         ctx.lineTo(x1, y1);
         ctx.stroke();
       }
-      if (rayIn > 0.02) {
-        const grown = smooth(cur.source);
-        // In the nest it is the innermost thing: small, at the very middle.
-        const kernel = core * (1 - grown);
-        const r0 = mix(mix(SEED * 2.05, GLORY * 0.5, grown), 0.03, kernel);
-        const reach = mix(mix(SEED * 0.55, GLORY, grown), 0.09, kernel);
-        const sourceAt = mix(-0.5, rise + OUTSIDE + ABOVE, grown);
-        if (grown > 0.02) {
-          ctx.globalAlpha = grown;
-          ctx.fillStyle = paper;
-          ctx.beginPath();
-          ctx.arc(sourceX, sourceY, r0 * R * 0.9, 0, TAU);
-          ctx.fill();
+      /** A point as the eye has it, before it is put on the page: across, up, and toward the eye. */
+      const eye = (x: number, y: number, z: number) => {
+        const xs = x * squeeze;
+        const x1 = xs * cosY + z * sinY;
+        const z1 = -xs * sinY + z * cosY;
+        return [x1, y * cosT - z1 * sinT, y * sinT + z1 * cosT];
+      };
+      const NEAR = CAMERA - 0.4;
+      /** A round in space, cut off wherever it comes too near the eye, or goes behind it. */
+      const thread = (points: number[][]) => {
+        const n = points.length;
+        // Whether the pen is still down where the last piece ended.
+        let joined = false;
+        for (let i = 0; i < n; i++) {
+          let a = points[i];
+          let b = points[(i + 1) % n];
+          if (a[2] > NEAR && b[2] > NEAR) {
+            joined = false;
+            continue;
+          }
+          let cut = false;
+          if (a[2] > NEAR) {
+            const t = (NEAR - b[2]) / (a[2] - b[2]);
+            a = [mix(b[0], a[0], t), mix(b[1], a[1], t), NEAR];
+            joined = false;
+          } else if (b[2] > NEAR) {
+            const t = (NEAR - a[2]) / (b[2] - a[2]);
+            b = [mix(a[0], b[0], t), mix(a[1], b[1], t), NEAR];
+            cut = true;
+          }
+          if (!joined) {
+            const sa = CAMERA / (CAMERA - a[2]);
+            ctx.moveTo(cx + a[0] * R * sa, cy - a[1] * R * sa);
+          }
+          const sb = CAMERA / (CAMERA - b[2]);
+          ctx.lineTo(cx + b[0] * R * sb, cy - b[1] * R * sb);
+          joined = !cut;
         }
-        ctx.globalAlpha = rayIn;
+      };
+      const POINTS = 16;
+      /** How many rays are in the fullest ring of the glory. */
+      const RAYS = 144;
+      const good = (gx: number, gy: number, r0: number, reach: number, level: number, wheels: number) => {
+        place(gx, gy, 0);
+        const px0 = ox;
+        const py0 = oy;
+        // Its middle is an absence: nothing of it is drawn there, and whatever is behind shows through.
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, height);
+        ctx.arc(px0, py0, r0 * R * 0.94, 0, TAU);
+        ctx.clip("evenodd");
+        ctx.globalAlpha = level;
         ctx.lineCap = "butt";
         ctx.lineWidth = 0.7 * line;
         ctx.strokeStyle = ink(0.85);
         ctx.beginPath();
-        const RAYS = 150;
-        for (let k = 0; k < RAYS; k++) {
-          const high = 1 - (2 * (k + 0.5)) / RAYS;
-          const wide = Math.sqrt(1 - high * high);
-          const round = k * 2.39996;
-          const dx = Math.cos(round) * wide;
-          const dz = Math.sin(round) * wide;
-          const r1 = r0 + reach * (0.22 + 0.78 * jot(k, 61) * jot(k, 62) + (k % 9 === 0 ? 0.35 : 0));
-          place((dx * r0) / squeeze, sourceAt + high * r0, dz * r0);
-          ctx.moveTo(ox, oy);
-          place((dx * r1) / squeeze, sourceAt + high * r1, dz * r1);
-          ctx.lineTo(ox, oy);
+        // In order, as a glory is: sixteen points, a greater and a lesser by
+        // turns, each a rank of rays stepping down either side of its longest.
+        // There are three such rings, each square to the other two: one faces
+        // out of the box, one faces along it and one lies flat. So from in
+        // front, from the side or from above it is one whole glory with a
+        // cross through it, and between, three rings turning in one another.
+        for (let ring = 0; ring < 3; ring++) {
+          // The one that faces out is the fullest; the other two have a third as many, so that edge on they are a clean cross.
+          const count = ring ? RAYS / 3 : RAYS;
+          for (let k = 0; k < count; k++) {
+            const about = (k / count) * TAU;
+            const point = (about / TAU) * POINTS;
+            const off = Math.abs(point - Math.round(point)) * 2;
+            const height = Math.round(point) % 2 ? 0.62 : 1;
+            const r1 = r0 + reach * (0.2 + 1.1 * height * (1 - off));
+            const a = Math.sin(about);
+            const b = Math.cos(about);
+            const dx = ring === 1 ? 0 : a;
+            const dy = ring === 2 ? 0 : b;
+            const dz = ring === 0 ? 0 : ring === 1 ? a : b;
+            place(gx + (dx * r0) / squeeze, gy + dy * r0, dz * r0);
+            ctx.moveTo(ox, oy);
+            place(gx + (dx * r1) / squeeze, gy + dy * r1, dz * r1);
+            ctx.lineTo(ox, oy);
+          }
         }
         ctx.stroke();
         ctx.lineCap = "round";
-        // Its middle shines: nothing is ever drawn across it, from wherever it is seen.
-        if (grown > 0.02) {
-          ctx.globalAlpha = grown;
-          ctx.fillStyle = paper;
-          ctx.beginPath();
-          ctx.arc(sourceX, sourceY, r0 * R * 0.94, 0, TAU);
-          ctx.fill();
-          rounds.push(sourceX, sourceY, r0 * R * 0.94, grown);
-        }
         ctx.globalAlpha = 1;
-        // Round it, wheels within wheels, of glass: they are not seen themselves,
-        // only what they do to whatever is behind them, and the faintest edge.
-        if (grown > 0.02) {
-          const span = 0.86 * R;
-          const bx0 = Math.max(0, Math.floor(sourceX - span));
-          const by0 = Math.max(0, Math.floor(sourceY - span));
-          const bw = Math.min(width, Math.ceil(sourceX + span)) - bx0;
-          const bh = Math.min(height, Math.ceil(sourceY + span)) - by0;
-          if (bw > 2 && bh > 2) {
-            spare.setTransform(1, 0, 0, 1, 0, 0);
-            spare.globalCompositeOperation = "copy";
-            spare.drawImage(sheet, 0, 0);
-            spare.globalCompositeOperation = "source-over";
-            const WHEELS = 9;
-            const SEG = 56;
-            for (let w = 0; w < WHEELS; w++) {
-              const far = mix(0.2, 0.74, w / (WHEELS - 1)) + 0.03 * (jot(w, 81) - 0.5);
-              const thick = 0.022 + 0.05 * jot(w, 82);
-              // Which way the wheel's axle points.
-              const pitchOf = (jot(w, 83) - 0.5) * 2.6;
-              const yawOf = jot(w, 84) * TAU;
-              const nx = Math.cos(pitchOf) * Math.cos(yawOf);
-              const ny = Math.sin(pitchOf);
-              const nz = Math.cos(pitchOf) * Math.sin(yawOf);
-              // Two directions across it.
-              const h0 = Math.hypot(nz, nx) || 1;
-              const ux = nz / h0;
-              const uz = -nx / h0;
-              const vx = ny * uz;
-              const vy = nz * ux - nx * uz;
-              const vz = -ny * ux;
-              const rimOf = (r: number) => {
-                const pts: Point[] = [];
-                for (let n = 0; n < SEG; n++) {
-                  const t = (n / SEG) * TAU;
-                  const c = Math.cos(t) * r;
-                  const d = Math.sin(t) * r;
-                  place((ux * c + vx * d) / squeeze, sourceAt + vy * d, uz * c + vz * d);
-                  pts.push([ox, oy]);
-                }
-                return pts;
-              };
-              const outer = rimOf(far + thick);
-              const inner = rimOf(far);
-              const band = () => {
-                ctx.beginPath();
-                outer.forEach(([x, y], n) => (n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-                ctx.closePath();
-                inner.forEach(([x, y], n) => (n ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-                ctx.closePath();
-              };
-              ctx.save();
-              band();
-              ctx.clip("evenodd");
-              ctx.globalAlpha = 1;
-              ctx.clearRect(bx0, by0, bw, bh);
-              // What is behind it is seen larger, or smaller, and a little aside.
-              const bend = 1 + (w % 2 ? -1 : 1) * (0.05 + 0.07 * jot(w, 85)) * grown;
-              ctx.translate(sourceX + (jot(w, 86) - 0.5) * 6, sourceY + (jot(w, 87) - 0.5) * 6);
-              ctx.scale(bend, bend);
-              ctx.translate(-sourceX, -sourceY);
-              ctx.drawImage(scratch, bx0 * dpr, by0 * dpr, bw * dpr, bh * dpr, bx0, by0, bw, bh);
-              ctx.restore();
-              ctx.lineWidth = 0.6 * line;
-              ctx.strokeStyle = ink(0.11 * grown);
-              band();
-              ctx.stroke();
-              ctx.fillStyle = ink(0.022 * grown);
-              ctx.fill("evenodd");
+        if (wheels < 0.02) {
+          ctx.restore();
+          return;
+        }
+        if (wheels < 0.02) return;
+
+        // The wheels. They are not seen themselves, only what the nearer of
+        // them do to whatever is behind them, and the faintest edge. Each is
+        // wider than the one within it and fainter, and the widest are round
+        // the eye itself: there is no getting outside them.
+        const grown = mix(0.35, 1, smooth(wheels));
+        const span = 0.86 * R;
+        const bx0 = Math.max(0, Math.floor(px0 - span));
+        const by0 = Math.max(0, Math.floor(py0 - span));
+        const bw = Math.min(width, Math.ceil(px0 + span)) - bx0;
+        const bh = Math.min(height, Math.ceil(py0 + span)) - by0;
+        const lens = bw > 2 && bh > 2;
+        if (lens) {
+          spare.setTransform(1, 0, 0, 1, 0, 0);
+          spare.globalCompositeOperation = "copy";
+          spare.drawImage(sheet, 0, 0);
+          spare.globalCompositeOperation = "source-over";
+        }
+        const WHEELS = 13;
+        const flat = ([x, y, z]: number[]): Point => {
+          const sc = CAMERA / (CAMERA - z);
+          return [cx + x * R * sc, cy - y * R * sc];
+        };
+        /** The glass between a wheel's two rims, as much of it as is in front of the eye. */
+        const band = (outer: number[][], inner: number[][]) => {
+          const n = outer.length;
+          const front = (k: number) => outer[k][2] < NEAR && inner[k][2] < NEAR;
+          ctx.beginPath();
+          let from = -1;
+          for (let k = 0; k < n; k++) {
+            if (!front(k)) {
+              from = k;
+              break;
             }
           }
+          if (from < 0) {
+            // All of it is in front: the one rim, and the other within it.
+            for (const rim of [outer, inner]) {
+              rim.forEach((point, k) => {
+                const [x, y] = flat(point);
+                if (k) ctx.lineTo(x, y);
+                else ctx.moveTo(x, y);
+              });
+              ctx.closePath();
+            }
+            return;
+          }
+          // Some of it is behind the eye: it is round whoever is looking. Each stretch in front is its own piece.
+          let run: number[] = [];
+          const shut = () => {
+            if (run.length > 1) {
+              run.forEach((k, at) => {
+                const [x, y] = flat(outer[k]);
+                if (at) ctx.lineTo(x, y);
+                else ctx.moveTo(x, y);
+              });
+              for (let at = run.length - 1; at >= 0; at--) {
+                const [x, y] = flat(inner[run[at]]);
+                ctx.lineTo(x, y);
+              }
+              ctx.closePath();
+            }
+            run = [];
+          };
+          for (let step = 1; step <= n; step++) {
+            const k = (from + step) % n;
+            if (front(k)) run.push(k);
+            else shut();
+          }
+          shut();
+        };
+        for (let w = 0; w < WHEELS; w++) {
+          // Each is wider than the last by more than a third, and as much thicker; the last two are wider than it is from here to the eye.
+          const far = 0.2 * Math.pow(1.38, w) * (1 + 0.1 * (jot(w, 81) - 0.5)) * grown;
+          const thick = far * (0.08 + 0.09 * jot(w, 82));
+          // The wider, the fainter; but never gone.
+          const faint = (0.036 + 0.05 / (1 + far / 1.2)) * wheels;
+          const glass = (0.012 + 0.011 / (1 + far / 1.5)) * wheels;
+          // Which way the wheel's axle points; and two directions across it.
+          const pitchOf = (jot(w, 83) - 0.5) * 2.6;
+          const yawOf = jot(w, 84) * TAU;
+          const nx = Math.cos(pitchOf) * Math.cos(yawOf);
+          const ny = Math.sin(pitchOf);
+          const nz = Math.cos(pitchOf) * Math.sin(yawOf);
+          const h0 = Math.hypot(nz, nx) || 1;
+          const ux = nz / h0;
+          const uz = -nx / h0;
+          const vx = ny * uz;
+          const vy = nz * ux - nx * uz;
+          const vz = -ny * ux;
+          const SEG = far < 1.2 ? 56 : far < 4 ? 128 : 220;
+          const rimOf = (r: number) => {
+            const pts: number[][] = [];
+            for (let n = 0; n < SEG; n++) {
+              const t = (n / SEG) * TAU;
+              const c = Math.cos(t) * r;
+              const d = Math.sin(t) * r;
+              pts.push(eye(gx + (ux * c + vx * d) / squeeze, gy + vy * d, uz * c + vz * d));
+            }
+            return pts;
+          };
+          const outer = rimOf(far + thick);
+          const inner = rimOf(far);
+          if (lens && far < 0.7) {
+            ctx.save();
+            band(outer, inner);
+            ctx.clip("evenodd");
+            ctx.clearRect(bx0, by0, bw, bh);
+            // What is behind it is seen larger, or smaller, about the middle: so a ray through it is still one line.
+            const bend = 1 + (w % 2 ? -1 : 1) * (0.05 + 0.07 * jot(w, 85)) * wheels;
+            ctx.translate(px0, py0);
+            ctx.scale(bend, bend);
+            ctx.translate(-px0, -py0);
+            ctx.drawImage(scratch, bx0 * dpr, by0 * dpr, bw * dpr, bh * dpr, bx0, by0, bw, bh);
+            ctx.restore();
+          }
+          ctx.fillStyle = ink(glass);
+          band(outer, inner);
+          ctx.fill("evenodd");
+          ctx.lineWidth = 0.6 * line;
+          ctx.strokeStyle = ink(faint);
+          ctx.beginPath();
+          thread(outer);
+          thread(inner);
+          ctx.stroke();
         }
+        ctx.restore();
+      };
+      /** As small as it is in the star and in the one mark: it fits inside the ideal. */
+      const R0M = SEED * 0.27;
+      const REACHM = SEED * 0.36;
+      if (marked > 0.02) good(0, sunk, R0M, REACHM, marked, 0);
+      if (risen > 0.02) {
+        good(goodAt[0], goodAt[1], goodR, mix(GLORY * risen, REACHM, within), Math.min(1, risen * 2.5), sourceIn);
       }
+      const dotIn = Math.max(cur.you, marked);
 
-      // ── The two points outside the box, and the others like you. A ring
-      // and a name, as the axes are named: nothing outside the rooms has a form. ──
+      // ── The points outside the box, and the others like you. Myth and story
+      // are a ring and a name; you are a dot. ──
       const node = (x: number, y: number, r: number, level: number) => {
         ctx.globalAlpha = level;
         ctx.fillStyle = paper;
@@ -2058,6 +2338,7 @@ export default function MapFigure() {
       ctx.font = `10px ${family}`;
       if (spaced) ctx.letterSpacing = "1.3px";
       ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       if (dotIn > 0.02) {
         // You: a dot.
         const r = nodeR * 0.72;
@@ -2072,27 +2353,78 @@ export default function MapFigure() {
         ctx.fill();
         ctx.globalAlpha = 1;
       }
+      /** Which way is on from one point to the next: a name is set beyond the last, however the map is turned. */
+      const onward = (x0: number, y0: number, x1: number, y1: number, down: number) => {
+        const d = Math.hypot(x1 - x0, y1 - y0);
+        return d > 2 ? [(x1 - x0) / d, (y1 - y0) / d] : [0, down];
+      };
       if (cur.you > 0.02) {
-        ctx.textBaseline = "top";
+        const [ux, uy] = onward(storyX, storyY, youX, youY, 1);
         ctx.fillStyle = ink(0.92 * cur.you);
-        ctx.fillText("YOU", youX, youY + nodeR + 8);
+        ctx.fillText("YOU", youX + ux * (nodeR + 13), youY + uy * (nodeR + 13) + 0.5);
       }
-      // Myth and story: a ring and a name each, between the box and the last two points.
-      for (const [word, x, y, level] of [["MYTH", mythX, mythY, cur.source], ["STORY", storyX, storyY, cur.you]] as [string, number, number, number][]) {
+      // Story: between the box and you.
+      for (const [word, x, y, level] of [["STORY", storyX, storyY, cur.you]] as [string, number, number, number][]) {
         if (level < 0.02) continue;
         node(x, y, nodeR * 0.62, level);
         ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
         ctx.fillStyle = ink(0.92 * level);
-        // Clear of narrative, which leaves myth and comes to story level.
-        ctx.fillText(word, x + nodeR * 0.62 + 8, y + (word === "MYTH" ? -10 : 10));
+        ctx.fillText(word, x + nodeR * 0.62 + 8, y + 10);
         ctx.textAlign = "center";
       }
+      // The good, the true and the beautiful: each named on the side it stands.
+      if (triadIn > 0.02) {
+        TRIAD.forEach(([word], k) => {
+          const [x, y] = triadAt[k];
+          node(x, y, nodeR * 0.62, triadIn);
+          const side = x < (triadAt[0][0] + triadAt[1][0] + triadAt[2][0]) / 3 - 6 ? -1 : 1;
+          ctx.textAlign = side < 0 ? "right" : "left";
+          ctx.fillStyle = ink(0.92 * triadIn);
+          ctx.fillText(word, x + side * (nodeR * 0.62 + 8), y + 0.5);
+        });
+        ctx.textAlign = "center";
+        // Myth is the lines between them, and is named in the middle of them.
+        ctx.fillStyle = ink(0.92 * triadIn);
+        ctx.fillText(
+          "MYTH",
+          (triadAt[0][0] + triadAt[1][0] + triadAt[2][0]) / 3,
+          (triadAt[0][1] + triadAt[1][1] + triadAt[2][1]) / 3 + 0.5
+        );
+      }
+      // The choice, on the cube before it splits: across, or up.
+      forkUp = forkAcross = null;
+      if (cur.fork > 0.02) {
+        place(0, -0.5, 0);
+        const midX = ox;
+        const midY = oy;
+        const reach = 15;
+        const arrow = (x: number, y: number, dx: number, dy: number) => {
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + dx * reach, y + dy * reach);
+          for (const side of [-1, 1]) {
+            ctx.moveTo(x + dx * reach, y + dy * reach);
+            ctx.lineTo(x + dx * (reach - 5) - dy * side * 4, y + dy * (reach - 5) + dx * side * 4);
+          }
+        };
+        ctx.strokeStyle = ink(0.9 * clamp(cur.fork, 0, 1));
+        ctx.lineWidth = 1.3 * line;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        arrow(hullRight + 14, midY, 1, 0);
+        arrow(midX, hullTop - 14, 0, -1);
+        ctx.stroke();
+        ctx.lineCap = "butt";
+        if (cur.fork > 0.5) {
+          forkAcross = [hullRight + 14 + reach / 2, midY];
+          forkUp = [midX, hullTop - 14 - reach / 2];
+        }
+      }
       if (sourceIn > 0.02) {
-        ctx.font = `10px ${family}`;
-        ctx.textBaseline = "alphabetic";
+        const [ux, uy] = onward(mythX, mythY, sourceX, sourceY, -1);
+        const far = GLORY * 1.5 * R * risen + 12;
         ctx.fillStyle = ink(0.92 * sourceIn);
-        ctx.fillText("SOURCE OF GOOD", sourceX, sourceY - 0.5 * R - 9);
+        ctx.fillText("SOURCE OF GOOD", sourceX + ux * far, sourceY + uy * far);
       }
       if (spaced) ctx.letterSpacing = "0px";
       ctx.textAlign = "left";
@@ -2226,69 +2558,59 @@ export default function MapFigure() {
       const rooms: { q: number; side: number; depth: number }[] = [];
       for (let q = 0; q < 4; q++) {
         if (q >= 2 && !storeyed) continue;
-        const side = SIDE[q];
-        place(side * 0.5, q < 2 ? -0.5 : rise / 2, 0);
-        rooms.push({ q, side, depth: od });
+        const [x0, x1, y0, y1] = roomBox(q);
+        place((x0 + x1) / 2, (y0 + y1) / 2, 0);
+        rooms.push({ q, side: SIDE[q], depth: od });
       }
       rooms.sort((a, b) => a.depth - b.depth);
+      const present: Point[] = [];
       for (const { q, side } of rooms) {
-        const y0 = q < 2 ? -1 : 0;
-        const y1 = q < 2 ? 0 : rise;
+        const [x0, x1, y0, y1, zh] = roomBox(q);
         const corners: Point[] = [];
-        for (const x of [side < 0 ? -1 : 0, side < 0 ? 0 : 1]) {
+        for (const x of [x0, x1]) {
           for (const y of [y0, y1]) {
-            for (const z of [-DEPTH, DEPTH]) {
+            for (const z of [-zh, zh]) {
               place(x, y, z);
               corners.push([ox, oy]);
+              present.push([ox, oy]);
             }
           }
         }
         const hull = outlineOf(corners);
         // Until the box comes apart it is all one sky. Then each room has its
         // own: the things' as it is, the symbols' in colours, the idol's
-        // black, and the ideal's pure white.
+        // black, and the ideal's pure white. And when the two columns come
+        // together, each storey is one room under the conscious side's sky.
         trace(hull, paperTone, false);
-        if (q === 0 || apart < 0.996) sky(0, hull, 1);
-        if (q === 1) sky(1, hull, apart);
-        if (q === 2) {
-          trace(hull, NIGHT, true, apart);
-          // Moved across, so that this room too looks out on a great cloud and not on the gap beside one.
-          sky(2, hull, apart, -0.62, 0.6);
-        }
+        if (q < 2 || apart < 0.996) sky(0, hull, 1);
+        if (q === 1) sky(1, hull, apart * spread);
         if (q === 3) {
           trace(hull, paperTone, false, apart);
           sky(3, hull, apart);
+        }
+        const dusk = q === 2 ? apart : q === 3 ? apart * col : 0;
+        if (dusk > 0.004) {
+          trace(hull, NIGHT, true, dusk);
+          // Moved across, so that this room too looks out on a great cloud and not on the gap beside one.
+          sky(2, hull, dusk, -0.62, 0.6);
         }
         // The upper rooms each carry a few thin bars of the other's tone at
         // their foot, round the walls that show, giving out as they rise.
         if (q >= 2 && apart > 0.004) {
           const walls: number[][] = [];
-          for (const end of [-1, 1]) if (shows(0, 0, end)) walls.push([0, end * DEPTH, side, end * DEPTH]);
-          if (shows(side, 0, 0)) walls.push([side, -DEPTH, side, DEPTH]);
-          const pitch = (rise * 0.11) / 3;
+          for (const end of [-1, 1]) if (shows(0, 0, end)) walls.push([0, end * zh, side, end * zh]);
+          if (shows(side, 0, 0)) walls.push([side, -zh, side, zh]);
+          const pitch = (y1 * 0.11) / 3;
           for (let b = 0; b < 3; b++) {
             const thick = pitch * mix(0.42, 0.1, b / 2);
             const from = pitch * (b + 0.35);
             for (const [ax, az, bx, bz] of walls) {
               const bar = wall(ax, az, bx, bz, from, from + thick);
-              if (q === 2) trace(bar, paperTone, false, apart);
-              else trace(bar, DARK, true, apart);
+              if (q === 3) trace(bar, DARK, true, apart * spread);
+              if (dusk > 0.004) trace(bar, paperTone, false, dusk);
             }
           }
         }
-      }
-      // The nest's shells, each with its own room's sky; and the good's own white in the middle.
-      if (nest > 0.004) {
-        for (let n = SHELLS.length - 1; n >= 0; n--) {
-          const level = closed[n + 1];
-          if (level < 0.02) continue;
-          const hull = outlineOf(shellAt(SHELLS[n][1], mix(1.7, 1, level)));
-          const which = SHELLS[n][2];
-          if (which === 2) trace(hull, NIGHT, true, level);
-          else trace(hull, paperTone, false, level);
-          sky(which, hull, level, which === 2 ? -0.62 : 0, which === 2 ? 0.6 : 0);
-        }
-        if (closed[0] > 0.02) trace(outlineOf(shellAt(0.14, 1)), paperTone, false, closed[0] * (1 - smooth(cur.source)));
       }
       // Light from above: the roof a little lighter, the end wall a little darker, so that it is a box.
       if (shows(0, 1, 0)) {
@@ -2303,17 +2625,8 @@ export default function MapFigure() {
         view.fill();
       }
       // The specks over the page stop at the box.
-      if (grain) {
-        const corners: Point[] = [];
-        for (const x of [-1, 1]) {
-          for (const y of [-1, roof]) {
-            for (const z of [-DEPTH, DEPTH]) {
-              place(x, y, z);
-              corners.push([ox, oy]);
-            }
-          }
-        }
-        const spots = outlineOf(corners).map(([x, y]) => `${(x + grainX).toFixed(1)}px ${(y + grainY).toFixed(1)}px`);
+      if (grain && present.length) {
+        const spots = outlineOf(present).map(([x, y]) => `${(x + grainX).toFixed(1)}px ${(y + grainY).toFixed(1)}px`);
         const cutOut = `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${spots.join(", ")}, ${spots[0]})`;
         if (cutOut !== grainCut) {
           grainCut = cutOut;
@@ -2443,13 +2756,13 @@ export default function MapFigure() {
       }
       // Turned past edge-on it is seen from behind, and a pull sideways turns it the other way.
       const turned = (event.clientX - lastX) * DRAG * (cosT < 0 ? -1 : 1);
-      const tipped = (event.clientY - lastY) * DRAG * 0.6;
+      const tipped = (event.clientY - lastY) * DRAG * 0.8;
       rotY += turned;
-      tilt = clamp(tilt + tipped, -1.1, 1.1);
+      tilt += tipped;
       // How fast the hand is going, kept for when it lets go.
       const took = Math.max(4, event.timeStamp - movedAt) / 1000;
       spin = clamp(mix(spin, turned / took, 0.5), -16, 16);
-      lean = clamp(mix(lean, tipped / took, 0.5), -6, 6);
+      lean = clamp(mix(lean, tipped / took, 0.5), -16, 16);
       movedAt = event.timeStamp;
       lastX = event.clientX;
       lastY = event.clientY;
@@ -2466,7 +2779,12 @@ export default function MapFigure() {
         begin();
         return;
       }
-      const [kind, index] = under(px, py, event.pointerType === "touch");
+      // On the cube that is about to split, a press on the arrow that points up splits it up; any other, across.
+      if ((stopRef.current + 1) % ROUND.length === FORK) {
+        const near = event.pointerType === "touch" ? 30 : 22;
+        const at = forkUp as [number, number] | null;
+        setWay(at && Math.hypot(px - at[0], py - at[1]) < near ? 1 : 0);
+      }
       setStop((s) => s + 1);
     }
     function cancel() {
@@ -2518,17 +2836,25 @@ export default function MapFigure() {
   // Whenever the state changes, the figure is told.
   useEffect(() => {
     wake.current();
-  }, [stop]);
+  }, [stop, way]);
 
-  // The arrow keys open and shut it, and Esc turns it square on.
+  // The arrow keys open and shut it: right and up go on, left and down go back. Where the cube
+  // splits, right splits it across and up splits it up. Esc turns it square on.
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
-      if (event.key === "ArrowRight") setStop((s) => s + 1);
-      else if (event.key === "ArrowLeft") setStop((s) => s + ROUND.length - 1);
+      const on = (which: number) => {
+        if ((stopRef.current + 1) % ROUND.length === FORK) setWay(which);
+        setStop((s) => s + 1);
+      };
+      if (event.key === "ArrowRight") on(0);
+      else if (event.key === "ArrowUp") on(1);
+      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") setStop((s) => s + ROUND.length - 1);
       else if (event.key === "Escape") square.current();
+      else return;
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") event.preventDefault();
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -2542,12 +2868,18 @@ export default function MapFigure() {
       </div>
       <div className="sl-sr">
         <p>
-          The map in words. Four rooms in a square. The right column is the conscious, the left the unconscious; the lower row is
-          the actual, the upper the potential. Lower right, Stuff: {world.things.length} things. Lower left, Symbols:{" "}
-          {world.symbols.join(", ")}. Upper right, the Idol: {world.idol}. Upper left, the Ideal: {world.ideal}. Above the box,
-          myth, joined to the idol and the ideal, and over myth the source of good. Below it, story, joined to every thing
+The map in words. Four rooms in a square. The right column is the conscious, the left the unconscious; the lower row is
+          the actual, the upper the potential. Lower right, Objects: {world.things.length} things. Lower left, Symbols:{" "}
+          {world.symbols.join(", ")}. Upper right, the Idol: {world.idol}. Upper left, the Ideal: {world.ideal}, each of its
+          four points joined to the opposite point of the idol. Above the box, the good, the true and the beautiful, bound
+          in a triangle whose lines are myth; and over them the source of good. Below the box, story, joined to every thing
           and every symbol, and under story, you. A press
-          opens the map by one state or shuts it by one: one room, the lower storey, both storeys, the whole map.
+          goes on one step. Out: the single cube with one mark in it; story and you drawn down out of it; the cube split one
+          of two ways, across into the lower storey with the right arrow, or up into one column with the up arrow; the whole
+          map; the good, the true and the beautiful risen over it, bound by myth; the source of good risen over them; the
+          good going down from the source through the three and round the outside of the box to story and to you. And back:
+          the two columns come together as one; the good comes down into it; that goes down into the one cube that is left,
+          with you hanging under it; and then you.
         </p>
       </div>
     </figure>

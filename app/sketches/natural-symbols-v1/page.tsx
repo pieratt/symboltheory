@@ -10,7 +10,7 @@ export const metadata: Metadata = {
  * /sketches/natural-symbols/v1 frames this page and lays the site's corner
  * over it. It draws builder/v1, which is kept as it stood: fifteen sketches
  * from the library, five of them with a nature. The page at /natural-symbols
- * draws builder/v2.
+ * draws the newest draft.
  *
  * The one thing in here that is not the draft is an unseen box where the
  * viewer's menu lies, so that Add all sets the shapes out clear of it.

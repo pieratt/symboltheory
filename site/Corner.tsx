@@ -5,6 +5,9 @@ import "./corner.css";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** The dress: "" for the glass look (Ben's pick), or "block" (mono caps, flat, square). */
+const SKIN = "";
+
 function day(iso: string) {
   const [, m, d] = iso.split("-").map(Number);
   return `${MONTHS[m - 1]} ${d}`;
@@ -28,7 +31,7 @@ function firstSentence(lead: string) {
  * load NEVER changes it. The menu is a notepad: nothing in it opens or
  * closes except under the hand. Kept inline, at the end of the markup.
  */
-const RESTORE = `(function(){try{var c=document.currentScript.closest("[data-sl-corner]");var h=c.getAttribute("data-here")||"";var t="";try{t=sessionStorage.getItem("slt")||""}catch(e){}if(t==="info"){var p=c.querySelector(".sl-panel");if(p)p.setAttribute("data-tab",t);var bs=c.querySelectorAll("[data-tab-to]");for(var j=0;j<bs.length;j++)bs[j].setAttribute("aria-selected",String(bs[j].getAttribute("data-tab-to")===t))}var g="";try{g=sessionStorage.getItem("slb")||""}catch(e){}if(g==="1")c.setAttribute("data-big","");var m="";try{m=sessionStorage.getItem("slm")||""}catch(e){}if(m==="1"){c.setAttribute("data-min","");c.removeAttribute("data-big")}var sY=null;try{sY=JSON.parse(sessionStorage.getItem("sly")||"null")}catch(e){}if(sY){var ro=c.querySelector(".sl-roll");var tb=t==="info"?t:"index";if(ro&&sY[tb])ro.scrollTop=sY[tb]}var sv=null;try{sv=JSON.parse(localStorage.getItem("slv")||"null")}catch(e){}if(!Array.isArray(sv))sv=[];if(h&&sv.indexOf(h)<0){sv.push(h);try{localStorage.setItem("slv",JSON.stringify(sv))}catch(e){}}for(var k=0;k<sv.length;k++){var vr=c.querySelector('[data-row="'+sv[k]+'"]');if(vr)vr.setAttribute("data-seen","")}var x="";try{x=sessionStorage.getItem("slx")||""}catch(e){}if(x){var xr=c.querySelector('[data-row="'+x+'"]');if(xr)xr.setAttribute("data-x","")}var L="";try{L=sessionStorage.getItem("sll")||""}catch(e){}if(L){var la=c.querySelector('.sl-logs a[href="'+L+'"]');if(la){var li=la.closest("li");if(li)li.setAttribute("data-x","")}}}catch(e){}})();`;
+const RESTORE = `(function(){try{var c=document.currentScript.closest("[data-sl-corner]");var h=c.getAttribute("data-here")||"";var t="";try{t=sessionStorage.getItem("slt")||""}catch(e){}if(t==="info"){var p=c.querySelector(".sl-panel");if(p)p.setAttribute("data-tab",t);var bs=c.querySelectorAll("[data-tab-to]");for(var j=0;j<bs.length;j++)bs[j].setAttribute("aria-selected",String(bs[j].getAttribute("data-tab-to")===t))}var g="";try{g=sessionStorage.getItem("slb")||""}catch(e){}if(g==="1")c.setAttribute("data-big","");var m="";try{m=sessionStorage.getItem("slm")||""}catch(e){}if(m==="1"){c.setAttribute("data-min","");c.removeAttribute("data-big")}var sv=null;try{sv=JSON.parse(localStorage.getItem("slv")||"null")}catch(e){}if(!Array.isArray(sv))sv=[];if(h&&sv.indexOf(h)<0){sv.push(h);try{localStorage.setItem("slv",JSON.stringify(sv))}catch(e){}}for(var k=0;k<sv.length;k++){var vr=c.querySelector('[data-row="'+sv[k]+'"]');if(vr)vr.setAttribute("data-seen","")}var x=null;try{x=JSON.parse(sessionStorage.getItem("slx")||"null")}catch(e){try{x=sessionStorage.getItem("slx")}catch(e2){}}if(typeof x==="string"&&x)x=[x];if(Array.isArray(x))for(var q=0;q<x.length;q++){var xr=c.querySelector('[data-row="'+x[q]+'"]');if(xr)xr.setAttribute("data-x","")}var L=null;try{L=JSON.parse(sessionStorage.getItem("sll")||"null")}catch(e){try{L=sessionStorage.getItem("sll")}catch(e2){}}if(typeof L==="string"&&L)L=[L];if(Array.isArray(L))for(var w=0;w<L.length;w++){var la=c.querySelector('.sl-logs a[href="'+L[w]+'"]');if(la){var li=la.closest("li");if(li)li.setAttribute("data-x","")}}var sY=null;try{sY=JSON.parse(sessionStorage.getItem("sly")||"null")}catch(e){}if(sY){var ro=c.querySelector(".sl-roll");var tb=t==="info"?t:"index";if(ro&&sY[tb])ro.scrollTop=sY[tb]}}catch(e){}})();`;
 
 type LogEntry = { date: string; text: string; href?: string; summary?: string; by?: string; at?: string };
 
@@ -62,7 +65,8 @@ function Logs({ entries }: { entries: readonly LogEntry[] }) {
               <>
                 <button type="button" className="sl-lmore" aria-expanded="false" aria-label="Commentary" suppressHydrationWarning />
                 <div className="sl-lx">
-                  <p className="sl-lsum">{entry.summary}</p>
+                  {/* A commentary in a model's hand owns up to it. */}
+                  <p className="sl-lsum">{entry.by ? `sloppy/ ${entry.summary}` : entry.summary}</p>
                   {signed ? <p className="sl-lby">{signed}</p> : null}
                   <button type="button" className="sl-lcopy" suppressHydrationWarning>
                     Copy
@@ -210,7 +214,7 @@ export default function Corner({
   const shown = [...lives, ...making];
 
   return (
-    <div className="sl-corner" data-sl-corner data-here={page ?? ""} suppressHydrationWarning>
+    <div className="sl-corner" data-sl-corner data-skin={SKIN || undefined} data-here={page ?? ""} suppressHydrationWarning>
       <div className="sl-panel" data-sl-clear="corner" data-tab="index" suppressHydrationWarning>
         <h1 className="sl-head">
           <a href="/">{HEADLINE}</a>
@@ -229,8 +233,21 @@ export default function Corner({
           </div>
           <nav className="sl-roll" aria-label={HEADLINE}>
             <ol className="sl-list" data-view="index">
-              {shown.map((piece) => (
+              {lives.map((piece) => (
                 <Row key={piece.id} piece={piece} here={piece.id === page} />
+              ))}
+              {making.length ? <li className="sl-next">Next:</li> : null}
+              {making.map((piece) => (
+                <li key={piece.id} className="sl-row" data-row={piece.id} data-prog="" suppressHydrationWarning>
+                  <div className="sl-bar">
+                    <span className="sl-tt">
+                      <span className="sl-name">{piece.title}</span>
+                      <span className="sl-meta">
+                        <span>{STATES[piece.state]}</span>
+                      </span>
+                    </span>
+                  </div>
+                </li>
               ))}
             </ol>
             <div className="sl-view" data-view="info">

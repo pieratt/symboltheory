@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Corner from "../site/Corner";
+import { pageMeta } from "../site/meta";
 import MapFigure from "../map/v3/MapFigure";
 import {
   CONTACT_NOTE,
@@ -16,10 +17,7 @@ import { NAMES } from "../economics/names";
 import "../economics/economics.css";
 import "../map/v3/map.css";
 
-export const metadata: Metadata = {
-  title: "Symboltheory",
-  description: THESIS.lead[0],
-};
+export const metadata: Metadata = pageMeta({ description: THESIS.lead.join(" "), path: "/" });
 
 function pad(n: number) {
   return String(n).padStart(2, "0");

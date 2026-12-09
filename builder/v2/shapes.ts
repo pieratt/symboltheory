@@ -5,7 +5,7 @@
  * into, what that becomes when it is pulled out, and what it does when woken.
  *
  *   dock      symbol            pulled out                 woken
- *   square    maze              tiers, higher further in   every wall grows, nests, opens
+ *   square    rows              walls, all of a height     made one wall, whose end runs on
  *   arrow     faceted dart      a ship, to a point         flies, flocks, shoots
  *   wave      scribble          a line drawn in the air    is the line, and draws itself on
  *   star      asterisk, ringed  an orb of spires, haloed   spins and cuts in its own light and smoke
@@ -27,8 +27,8 @@ export type Nature = "maze" | "ship" | "snake" | "saw" | "void" | "vine" | "ball
 
 /** What a symbol becomes when it is pulled out. */
 export type Pull =
-  /** Each layer rises higher than the one before it. */
-  | { kind: "tiers" }
+  /** Every row a wall, all of a height. */
+  | { kind: "rows" }
   /** Every layer comes to the one point they share, so many sides of the square above it. */
   | { kind: "dart"; tall: number }
   /** A wire along a line, given as x, y, x, y in the symbol's square, so wide either side. */
@@ -59,15 +59,12 @@ export type Sketch = {
 const INK = "#0b0b0b";
 const BOARD = "symboltheory_1a.ai";
 
-/** Square walls, one inside another, on a grid: each a unit thick with a unit between, and a court two units across in the middle. */
-export function mazeLayers(rings: number): SketchLayer[] {
-  const out: SketchLayer[] = [];
-  for (let r = 0; r < rings; r += 1) {
-    const a = 2 * (rings - r);
-    const b = a - 1;
-    out.push({ fill: INK, rule: "evenodd", d: `M ${-a} ${-a} H ${a} V ${a} H ${-a} Z M ${-b} ${-b} H ${b} V ${b} H ${-b} Z` });
-  }
-  return out;
+/** A square of rows on a grid: so many bars one above another, each a unit thick with a unit between, and as long as they are high together. */
+export function rowLayers(rows: number): SketchLayer[] {
+  const wide = 2 * rows - 1;
+  const bars: string[] = [];
+  for (let r = 0; r < rows; r += 1) bars.push(`M 0 ${2 * r} H ${wide} V ${2 * r + 1} H 0 Z`);
+  return [{ fill: INK, d: bars.join(" ") }];
 }
 
 /** Three bars of one width through a middle, as one outline: six rays, one of them straight up. */
@@ -121,8 +118,8 @@ export const SKETCHES: Sketch[] = [
     words: ["Maze", "Explore", "Civilize"],
     nature: "maze",
     dock: [{ d: "M -0.417 -0.417 H 0.417 V 0.417 H -0.417 Z", stroke: 0.08 }],
-    layers: mazeLayers(4),
-    pull: { kind: "tiers" },
+    layers: rowLayers(8),
+    pull: { kind: "rows" },
   },
   {
     id: "ship",

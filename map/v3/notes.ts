@@ -10,13 +10,10 @@
 export type Rect = [left: number, bottom: number, right: number, top: number];
 
 /** The whole of it: the source, four rooms, and you. */
-export const WHOLE: Rect = [-1.09, -1.78, 1.09, 2.85];
-/** The lower storey and you. */
+export const WHOLE: Rect = [-1.09, -1.78, 1.09, 2.52];
 /** The gathered cube and its two points, and the lower storey with them: at the same size as the whole map. */
-export const CUBE: Rect = [-1.09, -2.28, 1.09, 2.35];
-export const LOWER: Rect = [-1.09, -2.28, 1.09, 2.35];
-/** The whole map with narrative round it. */
-export const ROUND_IT: Rect = [-1.5, -1.78, 1.5, 2.12];
+export const CUBE: Rect = [-1.09, -2.785, 1.09, 1.515];
+export const LOWER: Rect = [-1.09, -2.785, 1.09, 1.515];
 export const ROW: Rect = [-1.09, -1.55, 1.09, 0.02];
 
 export type Pose = {
@@ -43,8 +40,16 @@ export type Pose = {
   burst: number;
   /** The energy going down from the source of good to you, and narrative round the outside. */
   flow: number;
-  /** The nest: the good innermost, then ideals, symbols, idols and stuff closed round it one after another. */
+  /** On the way back: the two columns, unconscious and conscious, come together as one. */
+  column: number;
+  /** And then the good gone down into what is under it. */
   nest: number;
+  /** Myth, risen out of the roof once the whole map stands: not a point, but what binds the three. */
+  myth: number;
+  /** The good, the true and the beautiful: three points over the roof. The lines between them are myth. */
+  triad: number;
+  /** The choice shown on the cube before it splits: across, or up. */
+  fork: number;
   /** The dashed rounds, the symbols' names, the numbers of the notes, and the two counts set large. */
   hoops: number;
   names: number;
@@ -101,7 +106,11 @@ export const BASE: Pose = {
   gather: 0,
   burst: 1,
   flow: 0,
+  column: 0,
   nest: 0,
+  myth: 1,
+  triad: 1,
+  fork: 0,
   hoops: 1,
   names: 1,
   marks: 1,
@@ -163,26 +172,68 @@ const NUMBER = 2;
 export const NOTES: Note[] = [];
 
 /**
- * How far open the map is, in four states. A press goes to the next, up to
- * the whole map and back down again: 1, 2, 3, 4, 3, 2, 1.
+ * The states the map goes through, round and round. Out: the cube, you drawn
+ * down out of it, the cube split one of two ways, the whole map, the three
+ * bound by myth, the source, the good going down. And back by 7 and 8 to the
+ * cube again.
  */
+/** The single cube. It holds the one column and the good within it, so that the way back ends in it without a jump. */
+const SHUT = {
+  gather: 1,
+  column: 1,
+  nest: 1,
+  myth: 0,
+  triad: 0,
+  burst: 0,
+  apart: 0,
+  hoops: 0,
+  names: 0,
+  rise: 0,
+  rect: CUBE,
+  source: 0,
+  ts: 0,
+  td: 0,
+  si: 0,
+  di: 0,
+  yt: 0,
+  ys: 0,
+};
+/** The one column: nothing in it is many, and no lines cross it. */
+const COLUMN = { column: 1, burst: 0, ts: 0, td: 0, si: 0, di: 0, yt: 0, ys: 0 };
 export const STATES: Partial<Pose>[] = [
-  // 1. One small cube under one sky. Lines from its eight corners meet in the middle, where the one mark is.
-  { gather: 1, burst: 0, apart: 0, hoops: 0, names: 0, rise: 0, rect: CUBE, you: 0, source: 0, ts: 0, td: 0, si: 0, di: 0, yt: 0, ys: 0 },
-  // 2. The two points drawn out of it: the source of good above, you below.
-  { gather: 1, burst: 0, apart: 0, hoops: 0, names: 0, rise: 0, rect: CUBE, ts: 0, td: 0, si: 0, di: 0, yt: 0, ys: 0 },
-  // 3. The lower storey: stuff and symbols, one icon each.
-  { rise: 0, burst: 0, rect: LOWER, td: 0, si: 0, di: 0 },
-  // 4. The whole map: the idol and the ideal over them.
+  // 0. One small cube under one sky. Lines from its eight corners meet in the middle, where the one mark is.
+  { ...SHUT, you: 0 },
+  // 1. Story and you drawn down out of it. Nothing comes out of the top yet.
+  { ...SHUT },
+  // 2. Split across: the lower storey, objects and symbols, one mark each.
+  { rise: 0, burst: 0, rect: LOWER, source: 0, myth: 0, triad: 0, td: 0, si: 0, di: 0 },
+  // 3. The whole map: four rooms, objects and symbols burst into many. Nothing over the roof yet.
+  { source: 0, myth: 0, triad: 0 },
+  // 4. The good, the true and the beautiful, risen out of the top, and myth binding them.
+  { source: 0 },
+  // 5. The source of good, risen through them: the last thing to come.
   {},
-  // 5. Energy down through it, and narrative round it.
+  // 6. The good going down, round the outside.
   { flow: 1 },
-  // 6. On the way back: everything one inside another in the cube, and you hanging under it.
-  { nest: 1, gather: 1, burst: 0, apart: 0, hub: 0, hoops: 0, names: 0, rise: 0, rect: CUBE, source: 0, ts: 0, td: 0, si: 0, di: 0, yt: 0, ys: 0 },
+  // 7. Back. The unconscious and the conscious come together as one column.
+  { ...COLUMN },
+  // 8. The good comes down into it.
+  { ...COLUMN, nest: 1, myth: 0, triad: 0 },
+  // 9. The cube with you under it again, and the choice shown: across, or up.
+  { ...SHUT, fork: 1 },
+  // 10. Split up: one column, the potential over the actual.
+  { ...COLUMN, source: 0, myth: 0, triad: 0 },
 ];
 
-/** The order the states are gone through, round and round. It begins on the whole map. */
-export const ROUND = [3, 4, 5, 0, 1, 2];
+/**
+ * The order the states are gone through, round and round. It begins on the
+ * whole map, with the source risen; and from the good in the column it goes
+ * to the cube with you under it, then the cube alone, and out again.
+ */
+export const ROUND = [5, 6, 7, 8, 1, 0, 9, 2, 3, 4];
+/** Where in the round the cube splits; and the state it is in if it was split up, not across. */
+export const FORK = 7;
+export const UPWARD = 10;
 
 export type Stop = { note: number; step: number };
 export const STOPS: Stop[] = [{ note: -1, step: 0 }];

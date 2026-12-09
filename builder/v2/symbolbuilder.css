@@ -139,6 +139,19 @@
   color: var(--quiet);
 }
 
+/* The readout's letters are in the colours of the dots they count. */
+.sb-axes div:nth-child(1) dt {
+  color: #0b0b0b;
+}
+
+.sb-axes div:nth-child(2) dt {
+  color: #ff2338;
+}
+
+.sb-axes div:nth-child(3) dt {
+  color: #12b55a;
+}
+
 .sb-axes dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
@@ -245,7 +258,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 14px;
-  width: 148px;
+  width: 200px;
 }
 
 /* The tools themselves are not there until there is a symbol to use them on. */
@@ -332,6 +345,67 @@
   box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
+/* Effects and Animate each have a small button inside them, at the end: the same, for every symbol on the page. The two are one thing to the pointer. */
+.sb-pair {
+  position: relative;
+  display: flex;
+  transition: transform 0.12s;
+}
+
+.sb-pair:hover {
+  transform: scale(1.03);
+}
+
+.sb .sb-pair .sb-tool {
+  flex: 1;
+  min-width: 0;
+  padding-right: 48px;
+}
+
+.sb .sb-pair .sb-tool:hover:not(:disabled) {
+  transform: none;
+}
+
+.sb .sb-pair .sb-tool:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.sb .sb-pair .sb-says {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb .sb-every {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: transform 0.12s;
+}
+
+.sb .sb-every:hover {
+  transform: scale(1.1);
+}
+
+.sb .sb-every:active {
+  transform: scale(0.92);
+}
+
+/* In a ring it is the other way about as well. */
+.sb .sb-tool[aria-pressed="true"] + .sb-every {
+  background: var(--ink);
+  color: #ffffff;
+}
+
 .sb-note {
   margin: 2px 0 0;
   text-align: center;
@@ -348,13 +422,15 @@
   }
 
   .sb-tools {
-    width: 132px;
+    width: 172px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sb .sb-place,
   .sb-kit,
+  .sb-pair,
+  .sb .sb-every,
   .sb .sb-tool {
     transition: none;
   }

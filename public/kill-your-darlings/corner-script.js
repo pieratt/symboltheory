@@ -9,7 +9,8 @@
  * menu NEVER appears to change on a page load. The menu is a notepad:
  * largely inert, nothing opens or closes except under the hand, and what
  * the hand opened stays open — across pages — until the hand closes it.
- * One row at a time, all the same.
+ * Any number of rows and commentaries stand open at once: opening one
+ * never folds another, so no button ever moves but by its own click.
  *
  * The menu is glass when ignored: the pane, its edge and its shadow stay
  * whole, and the ink fades with --sl-wake (0 to 1). The rule is plain:
@@ -61,25 +62,19 @@ export function attach(root) {
     row.querySelectorAll("[data-more]").forEach((b) => b.setAttribute("aria-expanded", x));
   }
 
-  /** The list stays a list: at most one row open at a time. */
-  function foldAll(except) {
-    rows().forEach((r) => {
-      if (r === except) return;
-      if (!r.hasAttribute("data-x")) return;
-      r.removeAttribute("data-x");
-      say(r);
-    });
-  }
-
-  /** @param {string} id @param {boolean} on The notepad keeps it ("slx"). */
+  /**
+   * @param {string} id @param {boolean} on
+   * Opening one row touches no other: every open row stays until its own
+   * hand closes it, and the notepad keeps them all ("slx", an array).
+   */
   function setX(id, on) {
     const row = root.querySelector(`[data-row="${id}"]`);
     if (!row) return;
-    if (on) foldAll(row);
     row.toggleAttribute("data-x", on);
     say(row);
     try {
-      sessionStorage.setItem("slx", on ? id : "");
+      const open = rows().filter((r) => r.hasAttribute("data-x")).map((r) => r.getAttribute("data-row"));
+      sessionStorage.setItem("slx", JSON.stringify(open));
     } catch {}
   }
 
@@ -195,10 +190,15 @@ export function attach(root) {
         const on = !lrow.hasAttribute("data-x");
         lrow.toggleAttribute("data-x", on);
         lmore.setAttribute("aria-expanded", String(on));
-        // The notepad keeps the open commentary too ("sll", by its demo).
-        const la = lrow.querySelector("a.sl-lbar");
+        // The notepad keeps every open commentary ("sll", each by its demo).
         try {
-          sessionStorage.setItem("sll", on && la ? la.getAttribute("href") : "");
+          const open = [...root.querySelectorAll(".sl-logs > li[data-x]")]
+            .map((li) => {
+              const a = li.querySelector("a.sl-lbar");
+              return a ? a.getAttribute("href") : "";
+            })
+            .filter(Boolean);
+          sessionStorage.setItem("sll", JSON.stringify(open));
         } catch {}
       }
       return;

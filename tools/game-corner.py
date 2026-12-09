@@ -65,7 +65,7 @@ full_day = lambda iso: '%d %s %s' % (int(iso[8:10]), MONTHS[int(iso[5:7]) - 1], 
 # its open commentary ("sll") before first paint, so a page load NEVER
 # changes the menu. The menu is a notepad: nothing opens or closes except
 # under the hand, and what the hand opened stays open until it closes it.
-RESTORE = '(function(){try{var c=document.currentScript.closest("[data-sl-corner]");var h=c.getAttribute("data-here")||"";var t="";try{t=sessionStorage.getItem("slt")||""}catch(e){}if(t==="info"){var p=c.querySelector(".sl-panel");if(p)p.setAttribute("data-tab",t);var bs=c.querySelectorAll("[data-tab-to]");for(var j=0;j<bs.length;j++)bs[j].setAttribute("aria-selected",String(bs[j].getAttribute("data-tab-to")===t))}var g="";try{g=sessionStorage.getItem("slb")||""}catch(e){}if(g==="1")c.setAttribute("data-big","");var m="";try{m=sessionStorage.getItem("slm")||""}catch(e){}if(m==="1"){c.setAttribute("data-min","");c.removeAttribute("data-big")}var sY=null;try{sY=JSON.parse(sessionStorage.getItem("sly")||"null")}catch(e){}if(sY){var ro=c.querySelector(".sl-roll");var tb=t==="info"?t:"index";if(ro&&sY[tb])ro.scrollTop=sY[tb]}var sv=null;try{sv=JSON.parse(localStorage.getItem("slv")||"null")}catch(e){}if(!Array.isArray(sv))sv=[];if(h&&sv.indexOf(h)<0){sv.push(h);try{localStorage.setItem("slv",JSON.stringify(sv))}catch(e){}}for(var k=0;k<sv.length;k++){var vr=c.querySelector(\'[data-row="\'+sv[k]+\'"]\');if(vr)vr.setAttribute("data-seen","")}var x="";try{x=sessionStorage.getItem("slx")||""}catch(e){}if(x){var xr=c.querySelector(\'[data-row="\'+x+\'"]\');if(xr)xr.setAttribute("data-x","")}var L="";try{L=sessionStorage.getItem("sll")||""}catch(e){}if(L){var la=c.querySelector(\'.sl-logs a[href="\'+L+\'"]\');if(la){var li=la.closest("li");if(li)li.setAttribute("data-x","")}}}catch(e){}})();'
+RESTORE = '(function(){try{var c=document.currentScript.closest("[data-sl-corner]");var h=c.getAttribute("data-here")||"";var t="";try{t=sessionStorage.getItem("slt")||""}catch(e){}if(t==="info"){var p=c.querySelector(".sl-panel");if(p)p.setAttribute("data-tab",t);var bs=c.querySelectorAll("[data-tab-to]");for(var j=0;j<bs.length;j++)bs[j].setAttribute("aria-selected",String(bs[j].getAttribute("data-tab-to")===t))}var g="";try{g=sessionStorage.getItem("slb")||""}catch(e){}if(g==="1")c.setAttribute("data-big","");var m="";try{m=sessionStorage.getItem("slm")||""}catch(e){}if(m==="1"){c.setAttribute("data-min","");c.removeAttribute("data-big")}var sv=null;try{sv=JSON.parse(localStorage.getItem("slv")||"null")}catch(e){}if(!Array.isArray(sv))sv=[];if(h&&sv.indexOf(h)<0){sv.push(h);try{localStorage.setItem("slv",JSON.stringify(sv))}catch(e){}}for(var k=0;k<sv.length;k++){var vr=c.querySelector(\'[data-row="\'+sv[k]+\'"]\');if(vr)vr.setAttribute("data-seen","")}var x=null;try{x=JSON.parse(sessionStorage.getItem("slx")||"null")}catch(e){try{x=sessionStorage.getItem("slx")}catch(e2){}}if(typeof x==="string"&&x)x=[x];if(Array.isArray(x))for(var q=0;q<x.length;q++){var xr=c.querySelector(\'[data-row="\'+x[q]+\'"]\');if(xr)xr.setAttribute("data-x","")}var L=null;try{L=JSON.parse(sessionStorage.getItem("sll")||"null")}catch(e){try{L=sessionStorage.getItem("sll")}catch(e2){}}if(typeof L==="string"&&L)L=[L];if(Array.isArray(L))for(var w=0;w<L.length;w++){var la=c.querySelector(\'.sl-logs a[href="\'+L[w]+\'"]\');if(la){var li=la.closest("li");if(li)li.setAttribute("data-x","")}}var sY=null;try{sY=JSON.parse(sessionStorage.getItem("sly")||"null")}catch(e){}if(sY){var ro=c.querySelector(".sl-roll");var tb=t==="info"?t:"index";if(ro&&sY[tb])ro.scrollTop=sY[tb]}}catch(e){}})();'
 
 
 def logs_html(entries, pad):
@@ -79,7 +79,8 @@ def logs_html(entries, pad):
         bar = '<a class="sl-lbar" href="%s">%s</a>' % (h, bar) if h else '<div class="sl-lbar">%s</div>' % bar
         more = ''
         if said:
-            lx = '<p class="sl-lsum">%s</p>' % esc(said[0])
+            # A commentary in a model's hand owns up to it.
+            lx = '<p class="sl-lsum">%s</p>' % esc(('sloppy/ ' if said[1] else '') + said[0])
             if said[1]:
                 lx += '<p class="sl-lby">%s</p>' % esc(said[1])
             lx += '<button type="button" class="sl-lcopy">Copy</button>'
@@ -135,7 +136,16 @@ def row(p):
 def corner(own_block):
     own = re.search(r'<!-- own -->(.*?)<!-- /own -->', own_block, re.S)
     own = own_block if own else '<!-- own -->\n%s\n<!-- /own -->' % own_block
-    rows = '\n'.join(row(p) for p in shown)
+    # The live pieces, then the NEXT: shelf: the rest, gray and still.
+    def next_row(p):
+        return ('        <li class="sl-row" data-row="%s" data-prog="">\n'
+                '          <div class="sl-bar"><span class="sl-tt"><span class="sl-name">%s</span>'
+                '<span class="sl-meta"><span>%s</span></span></span></div>\n'
+                '        </li>') % (p['id'], esc(p['title']), STATES[p['state']])
+    making = [p for p in shown if not (p['state'] == 'open' and p['href'])]
+    rows = '\n'.join(row(p) for p in lives)
+    if making:
+        rows += '\n        <li class="sl-next">Next:</li>\n' + '\n'.join(next_row(p) for p in making)
     # The site's own words: a row like any other, unfolding in place.
     cut = re.match(r'^.*?[.?!](?=\s|$)', info[0]) if info else None
     about_sub = esc(cut.group(0) if cut else (info[0] if info else ''))

@@ -365,6 +365,7 @@
  * keeps its say.
  */
 .sl-corner .sl-tabs > * > *,
+.sl-corner .sl-next,
 .sl-corner .sl-tt,
 .sl-corner .sl-rmore,
 .sl-corner .sl-x,
@@ -424,7 +425,13 @@
 .sl-corner .sl-roll {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  /* The gutter is always held, so the scrollbar's coming and going never
+     narrows a row; and the browser may not re-anchor the scroll when a row
+     grows — the clicked spot stays the still point, nothing else. */
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
@@ -487,22 +494,26 @@
   cursor: pointer;
 }
 
-/* Under the hand a row becomes a button, whole: one rounded shape rises
-   behind everything in it, and nothing else in the row or the menu moves. */
+/* Under the hand a row becomes a button: one rounded shape rises behind
+   the title and its lines — every title row wears it, the NEXT shelf
+   never — and it stops short of the dropdown's space, because the
+   row-button opens the page and the triangle alone drops the row. */
 .sl-corner .sl-bar[data-go]::before,
 .sl-corner .sl-row > a.sl-bar::before,
+.sl-corner .sl-bar:has([data-more])::before,
 .sl-corner .sl-logs a.sl-lbar::before {
   content: "";
   position: absolute;
-  inset: 3px 6px;
+  inset: 3px 2.55rem 3px 6px;
   z-index: -1;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.07);
   opacity: 0;
 }
 
-.sl-corner .sl-bar[data-go]:hover::before,
+.sl-corner .sl-bar[data-go]:hover:not(:has(.sl-rmore:hover))::before,
 .sl-corner .sl-row > a.sl-bar:hover::before,
+.sl-corner .sl-bar:has([data-more]):hover:not(:has(.sl-rmore:hover))::before,
 .sl-corner .sl-logs a.sl-lbar:hover::before {
   opacity: 1;
 }
@@ -577,6 +588,7 @@
 /* Every row's own expand mark: a clear triangle with a generous hit,
    standing still so the same spot opens and closes. */
 .sl-corner .sl-rmore {
+  position: relative;
   flex: none;
   align-self: stretch;
   width: 2.4rem;
@@ -598,9 +610,26 @@
   border-bottom: 5px solid currentColor;
 }
 
-.sl-corner .sl-rmore:hover {
-  background: rgba(0, 0, 0, 0.07);
+/* The triangle's own shape: the same button, compact — never the full
+   height of the row, and only behind the triangle itself. */
+.sl-corner .sl-rmore::after,
+.sl-corner .sl-lmore::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2rem;
+  height: 1.6rem;
+  transform: translate(-50%, -50%);
+  z-index: -1;
   border-radius: 10px;
+  background: rgba(0, 0, 0, 0.07);
+  opacity: 0;
+}
+
+.sl-corner .sl-rmore:hover::after,
+.sl-corner .sl-lmore:hover::after {
+  opacity: 1;
 }
 
 /* The piece's log: part of the row expanded, beneath its text. */
@@ -612,6 +641,51 @@
   display: block;
   padding-bottom: 0.2rem;
   border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+/* The NEXT: shelf — what is coming. A spaced label, then the pieces
+   without demos, demure: one small line apiece, title and state side by
+   side, no rules, nothing to click, no arrows. */
+.sl-corner .sl-next {
+  padding: 1.1rem var(--sl-in) 0.3rem;
+  font-family: var(--sl-mono-stack);
+  font-size: var(--sl-small);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.sl-corner .sl-list > .sl-next ~ .sl-row {
+  border-bottom: 0;
+}
+
+.sl-corner .sl-next ~ .sl-row .sl-tt {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.7em;
+  padding: 0.14rem 0.75rem 0.14rem var(--sl-in);
+}
+
+.sl-corner .sl-next ~ .sl-row .sl-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.sl-corner .sl-next ~ .sl-row[data-prog] .sl-name {
+  color: rgba(0, 0, 0, 0.38);
+}
+
+.sl-corner .sl-next ~ .sl-row .sl-meta {
+  flex: none;
+  margin-top: 0;
+}
+
+.sl-corner .sl-list > .sl-next ~ .sl-row:last-child .sl-tt {
+  padding-bottom: 0.55rem;
 }
 
 /* The page being stood on. */
@@ -648,16 +722,12 @@
  */
 .sl-corner .sl-x {
   display: none;
+  overflow-wrap: break-word;
 }
 
 .sl-corner .sl-row[data-x] > .sl-x {
   display: block;
   padding: 0.1rem var(--sl-in) 1rem;
-}
-
-/* The first sentence is not said twice: expanded, the text itself follows. */
-.sl-corner .sl-row[data-x] .sl-sub {
-  display: none;
 }
 
 /* The text, condensed to a very small height; Expand reads it whole. */
@@ -771,25 +841,18 @@
   border-bottom: 5px solid currentColor;
 }
 
-.sl-corner .sl-lmore:hover {
-  background: rgba(0, 0, 0, 0.07);
-  border-radius: 10px;
-}
 
-/* Unfolded: the line may wrap, and the commentary reads beneath it. */
-.sl-corner .sl-logs > li[data-x] .sl-lnote {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-}
 
+/* Unfolded, the line itself stands exactly as it did — one line, the same
+   ellipsis — and only the commentary appears beneath it. */
 .sl-corner .sl-lx {
   display: none;
+  overflow-wrap: break-word;
 }
 
 .sl-corner .sl-logs > li[data-x] > .sl-lx {
   display: block;
-  padding: 0 var(--sl-in) 0.9em calc(var(--sl-in) + 3.6em + 1em);
+  padding: 0 var(--sl-in) 0.9em;
 }
 
 /* The commentary: never more than a few lines; Copy carries the whole of it. */
@@ -1227,4 +1290,142 @@
     max-height: 34vh;
     max-height: 34dvh;
   }
+}
+
+/* ── The block skin ───────────────────────────────────────────────────── */
+
+/*
+ * A second dress over the same bones: data-skin="block" on the corner puts
+ * it on; take the attribute away and the glass look above stands again,
+ * untouched. After Roko Gabrilo's work (roko-g.work), at Ben's ask: two
+ * type styles and no more — mono caps for every piece of interface, the
+ * one small body for prose — square corners, flat gray cells
+ * (rgba(227,227,227,.5), his exact cell), brackets round the thing you
+ * are on. Tiny, blocky, inert. The machinery underneath is the same:
+ * same markup, same script, same notepad persistence, same fade.
+ */
+
+.sl-corner[data-skin="block"] .sl-panel {
+  --sl-pill: 2rem;
+  --sl-seat: 4px;
+  --sl-in: 0.6rem;
+  --sl-hair: rgba(0, 0, 0, 0.16);
+  line-height: 1.2;
+}
+
+/* The name bar: still always black, now a block. */
+.sl-corner[data-skin="block"] .sl-head a {
+  padding: 0 0.7rem;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--sl-mono-stack);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.sl-corner[data-skin="block"] .sl-fold {
+  border-radius: 0;
+}
+
+/* The case: the same rendered glass, cut square. */
+.sl-corner[data-skin="block"] .sl-box {
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 0;
+}
+
+/* The tabs: mono caps cells; the one on wears brackets. */
+.sl-corner[data-skin="block"] .sl-tabs > * {
+  padding: 0.4rem 0.6rem 0.35rem;
+  font-family: var(--sl-mono-stack);
+  font-size: 0.5625rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+.sl-corner[data-skin="block"] .sl-tabs > *[aria-selected="true"] {
+  color: #0c0c0c;
+}
+
+/* Titles in the same mono caps: no bold anywhere in this dress. */
+.sl-corner[data-skin="block"] .sl-name {
+  font-family: var(--sl-mono-stack);
+  font-size: 0.625rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+/* Under the hand: the whole row one flat gray cell, square, edge to edge. */
+.sl-corner[data-skin="block"] .sl-bar[data-go]::before,
+.sl-corner[data-skin="block"] .sl-row > a.sl-bar::before,
+.sl-corner[data-skin="block"] .sl-logs a.sl-lbar::before {
+  inset: 0;
+  border-radius: 0;
+  background: rgba(227, 227, 227, 0.5);
+}
+
+.sl-corner[data-skin="block"] .sl-rmore:hover,
+.sl-corner[data-skin="block"] .sl-lmore:hover {
+  border-radius: 0;
+  background: rgba(227, 227, 227, 0.5);
+}
+
+.sl-corner[data-skin="block"] .sl-grow:hover {
+  background: rgba(227, 227, 227, 0.5);
+}
+
+/* The small cells: Copy and the reader, square too. */
+.sl-corner[data-skin="block"] .sl-lcopy {
+  border-radius: 0;
+  background: rgba(227, 227, 227, 0.7);
+}
+
+.sl-corner[data-skin="block"] .sl-reader {
+  border-radius: 0;
+}
+
+/* Literally all caps, everything: the body lines too, smaller and tighter. */
+.sl-corner[data-skin="block"] .sl-sub,
+.sl-corner[data-skin="block"] .sl-post,
+.sl-corner[data-skin="block"] .sl-lsum,
+.sl-corner[data-skin="block"] .sl-infotext p {
+  font-size: 0.625rem;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+/* Tighter to every edge: less air in the rows, the log lines, the foot. */
+.sl-corner[data-skin="block"] .sl-tt {
+  gap: 2px;
+  padding: 0.4rem 0.5rem 0.45rem var(--sl-in);
+}
+
+.sl-corner[data-skin="block"] .sl-meta {
+  margin-top: 1px;
+}
+
+.sl-corner[data-skin="block"] .sl-lbar {
+  min-height: 1.7rem;
+  padding-top: 0.3em;
+  padding-bottom: 0.3em;
+}
+
+.sl-corner[data-skin="block"] .sl-lmore {
+  height: 1.7rem;
+}
+
+.sl-corner[data-skin="block"] .sl-rmore {
+  width: 2rem;
+}
+
+.sl-corner[data-skin="block"] .sl-grow {
+  height: 18px;
+}
+
+.sl-corner[data-skin="block"] .sl-x {
+  padding-bottom: 0.7rem;
 }

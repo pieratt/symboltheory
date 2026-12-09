@@ -11,6 +11,7 @@ import {
   insideOutlines,
   leaf,
   probes,
+  rebar,
   slabs,
   symbols,
   walled,
@@ -18,7 +19,7 @@ import {
   type SymbolDef,
   type SymbolLayer,
 } from "./geometry";
-import { act, bitten, bounds, copy, heights, lots, resume, seed, still, type Plan } from "./maze";
+import { act, bars, bitten, bounds, copy, lots, resume, seed, still, type Plan } from "./maze";
 import { Physics, STEP, type Body } from "./physics";
 import { SKETCHES, type Nature as Bent } from "./shapes";
 import { TIME, makeEnvironment, makeSkins } from "./skins";
@@ -47,8 +48,8 @@ import "./symbolbuilder.css";
  * only thrown about, not shaped, until the weight is taken off again. Animate
  * wakes a figure up, and what it does then is in its shape. There are seven
  * shapes and each has a nature, and what it does it does itself: nothing is
- * drawn beside it to stand for it. Every wall of the maze pushes out, puts up
- * walls inside itself and opens ways through, the dart is a ship that flies,
+ * drawn beside it to stand for it. The rows are made one wall, whose end is
+ * run out across the page at right angles and never meets itself, the dart is a ship that flies,
  * flocks and shoots, the scribble is a line that goes on drawing itself
  * across the page, the cross spins and wears away what it meets a square at a
  * time, the arch is a mouth and what comes to it goes down its steps and is
@@ -70,8 +71,6 @@ const TIP = 0.72;
 const LEAST = 3;
 /** The third comes once the square is at least this many cells a side. */
 const ROOM = 3.5;
-/** The type the dots are lettered in, which is the type of the readout. */
-const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace';
 /** How many cells across a figure is brought down to when it is told to calm down. */
 const CALM = 8;
 /** A dot can be caught this far outside its edge. */
@@ -94,6 +93,8 @@ const FADE = 160;
 const SHOW = 110;
 /** Too nearly edge-on to say where in a plane, or along a line, the pointer is. */
 const EDGE_ON = 0.25;
+/** The most a block deepens, in pixels, for each pixel its third dot is pulled. */
+const DEEPEN = 2.2;
 /** Left alone, a flat symbol turns to the nearest of these, in radians: upright is one of them. */
 const NOTCH = Math.PI / 12;
 /** A depth that would rest this near to where a form is finished rests there instead. */
@@ -185,11 +186,11 @@ const RATTLE = 64;
 const BOLT = 1100;
 const RANGE = 560;
 const BOLT_LIFE = 900;
-/** A line that is alive: how fast its end goes, in pixels a second, how far that is between one point of the line and the next, how many times the width and height of the page together it gets to be before its other end starts to follow, and how long one that was standing up takes to lie down, in milliseconds. */
+/** A line that is alive: how fast its end goes, in pixels a second, how far that is between one point of the line and the next, how many times the width and height of the page together it gets to be before its other end starts to follow, and how far it goes, in pixels for each radian of the swell, between being as far off the page as it stood and being down on it. */
 const SLITHER = 250;
 const WIRE_STEP = 5;
 const WIRE_LONG = 1.6;
-const WIRE_LIE = 650;
+const WIRE_SWELL = 90;
 /**
  * What goes down into the page: how much of its square its mouth is, how many
  * milliseconds there are between the times it takes a piece of what lies
@@ -220,6 +221,10 @@ const INK = "#0b0b0b";
 const GROUND = "#ffffff";
 /** What is picked is lined in this, and so is whatever picks. */
 const PICK = "#ff2338";
+/** The three dots, told apart by colour: the one that stays, the one that comes away from it, and the one that gives it depth. The readout's X, Y and Z are in the same three. */
+const DOT_X = INK;
+const DOT_Y = PICK;
+const DOT_Z = "#12b55a";
 /** What a ship shoots: the colour of its own bright side. */
 const SHOT = "#6b6bc7";
 
@@ -379,7 +384,8 @@ type Crumb = {
  * gone in pixels, how long it is and how long the piece between its last two
  * points is in sides of its square, how much of a loop it still has to turn
  * and how far on it turns the next, somewhere on the page it is making for
- * if it has strayed, whether any of it is still off its plane, and how far
+ * if it has strayed, whether any of it is off its plane, how far off it
+ * the highest of it stood and where in its swell its end began, and how far
  * it had gone when what there is of it to knock against was last worked out
  * and when its figure's square was last made to fit it.
  */
@@ -396,6 +402,8 @@ type Wire = {
   loopAt: number;
   to: Point | null;
   up: boolean;
+  high: number;
+  swell: number;
   told: number;
   fitted: number;
   verve: number;
@@ -1141,6 +1149,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
     let grip: Point = { x: 0, y: 0 };
     /* Which way the depth in the hand went when it was taken: brought back, it stops at flat, and does not go on out the other side. */
     let bank = 0;
+    /* How deep the block was, and where its third dot was, when that dot was taken. */
+    let lifted = { height: 0, x: 0, y: 0 };
     let lastAt: Point = { x: 0, y: 0 };
     let lastMove = 0;
     let dragged = 0;
@@ -1703,9 +1713,33 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       return ray.intersectObject(s.group, true).length > 0;
     };
 
-    /** What is under the pointer: a dot first, then the body of a figure, from the front back. */
+    /**
+     * What is under the pointer. The dots and the knob are drawn over
+     * everything, so one that can be seen is taken first, whoever's it is and
+     * whatever lies in front of it; then, from the front back, a dot that is
+     * not showing yet, or the body of a figure.
+     */
     const under = (p: Point): { shape: Figure; part: Dot | "body" | "gap" } | null => {
-      const near = (q: Vec) => Math.hypot(p.x - q[0], p.y - q[1]) <= R + REACH;
+      /* Whichever of its dots the pointer is nearest, if it is on any. */
+      const dotOf = (s: Figure): Dot | null => {
+        /* The dots of a line that has gone off are wherever its square has got to: they are not there to be taken until they are there to be seen. */
+        if (bound(s) || (wiry(s) && s.dots < 0.3)) return null;
+        let best: Dot | null = null;
+        let least = R + REACH;
+        const dots: [Dot, Vec, boolean][] = [
+          ["c", s.c, !s.single && s.third > 0.5],
+          ["b", s.b, !s.single],
+          ["a", s.a, true],
+        ];
+        for (const [dot, q, there] of dots) {
+          const far = Math.hypot(p.x - q[0], p.y - q[1]);
+          if (there && far <= least && (best === null || far < least - 0.01)) {
+            best = dot;
+            least = far;
+          }
+        }
+        return best;
+      };
       for (let i = figures.length - 1; i >= 0; i -= 1) {
         const s = figures[i];
         /* What an arch has is not there to be taken. */
@@ -1717,12 +1751,16 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             return { shape: s, part: "gap" };
           }
         }
-        /* The dots of a line that has gone off are wherever its square has got to: they are not there to be taken until they are there to be seen. */
-        if (!bound(s) && !(wiry(s) && s.dots < 0.3)) {
-          if (!s.single && s.third > 0.5 && near(s.c)) return { shape: s, part: "c" };
-          if (!s.single && near(s.b)) return { shape: s, part: "b" };
-          if (near(s.a)) return { shape: s, part: "a" };
+        if (s.dots > 0.3) {
+          const dot = dotOf(s);
+          if (dot) return { shape: s, part: dot };
         }
+      }
+      for (let i = figures.length - 1; i >= 0; i -= 1) {
+        const s = figures[i];
+        if (s.gulp) continue;
+        const dot = dotOf(s);
+        if (dot) return { shape: s, part: dot };
         if (onBody(s, p)) return { shape: s, part: "body" };
       }
       return null;
@@ -1834,7 +1872,12 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         }
         const dot = s[hit.part];
         grip = { x: p.x - dot[0], y: p.y - dot[1] };
-        if (hit.part === "c") bank = Math.abs(s.height) > CELL / 2 ? Math.sign(s.height) : 0;
+        /* A block still turning from the last push holds still once one of its dots is in the hand. */
+        s.spin.rate = 0;
+        if (hit.part === "c") {
+          bank = Math.abs(s.height) > CELL / 2 ? Math.sign(s.height) : 0;
+          lifted = { height: s.height, x: dot[0], y: dot[1] };
+        }
         if (hit.part !== "c") s.anchor = hit.part === "a" ? "b" : "a";
         hold(event, hit.part, s, p);
         return;
@@ -1885,7 +1928,13 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       s.mid = [still[0] + s.X[0] * half, still[1] + s.X[1] * half, still[2] + s.X[2] * half];
     };
 
-    /** Set the depth so the third dot is as near the pointer as its line lets it be. */
+    /**
+     * Set the depth from how far the hand has taken the third dot along its
+     * line since it took hold of it. Taking hold of it changes nothing, and
+     * the depth never goes faster than DEEPEN times the hand: where the dot
+     * hardly moves on the page for a good deal of depth, the hand goes on
+     * ahead of it.
+     */
     const raise = (s: Figure, to: Point) => {
       const most = TALLEST * CELL;
       const half = s.apart / 2;
@@ -1893,26 +1942,28 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const floor = bank > 0 ? 0 : -most;
       const roof = bank < 0 ? 0 : most;
       if (s.turned) {
-        /* Seen nearly end on, its depth hardly goes any way on the page: the hand is then taken to have gone a good deal further than it has, and the depth still follows it, in or out. */
+        /* Seen nearly end on, its depth hardly goes any way on the page: the hand is then taken to have gone further than it has, and the depth still follows it, in or out. */
         const seen = Math.hypot(s.Z[0], s.Z[1]);
         const ux = seen > 0.02 ? s.Z[0] / seen : -s.dir.y * s.side;
         const uy = seen > 0.02 ? s.Z[1] / seen : s.dir.x * s.side;
-        const base = see(s, 0, half, 0);
-        const height = ((to.x - base[0]) * ux + (to.y - base[1]) * uy) / Math.max(seen, EDGE_ON);
-        s.height = Math.max(floor, Math.min(roof, height));
+        const gone = (to.x - lifted.x) * ux + (to.y - lifted.y) * uy;
+        s.height = Math.max(floor, Math.min(roof, lifted.height + gone / Math.max(seen, 1 / DEEPEN)));
         return;
       }
       /* Not yet turned, the symbol tips as it goes, so the depth is found rather than read off. */
-      const along = (to.x - s.mid[0]) * -s.dir.y * s.side + (to.y - s.mid[1]) * s.dir.x * s.side;
-      const reach = (height: number) => {
+      const gone = (to.x - lifted.x) * -s.dir.y * s.side + (to.y - lifted.y) * s.dir.x * s.side;
+      /* How far the hand goes for a depth: as far as the dot does, and never less than its share of the depth. Near flat the dot hardly moves at all for the first few cells. */
+      const hand = (height: number) => {
         const tip = tipFor(s, height);
-        return half * Math.cos(tip) + height * Math.sin(tip);
+        const dot = half * (Math.cos(tip) - 1) + height * Math.sin(tip);
+        return height >= 0 ? Math.max(dot, height / DEEPEN) : Math.min(dot, height / DEEPEN);
       };
+      const want = hand(lifted.height) + gone;
       let low = floor;
       let high = roof;
       for (let i = 0; i < 36; i += 1) {
         const middle = (low + high) / 2;
-        if (reach(middle) < along) low = middle;
+        if (hand(middle) < want) low = middle;
         else high = middle;
       }
       s.height = Math.abs(low + high) < 0.02 ? 0 : (low + high) / 2;
@@ -3812,6 +3863,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       while (breaks.length < path.length) breaks.push(false);
       const end = path[path.length - 1];
       const before = path[path.length - 2];
+      const high = rise.reduce((most, z) => Math.max(most, z), 0);
       const made: Wire = {
         path,
         rise,
@@ -3824,7 +3876,10 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         loop: 0,
         loopAt: 240 + Math.random() * 420,
         to: null,
-        up: rise.some((z) => z > 0),
+        up: high > 0,
+        high,
+        /* So that the swell begins just where its end is. */
+        swell: high > 0 ? Math.asin(Math.max(-1, Math.min(1, (2 * (rise[rise.length - 1] ?? 0)) / high - 1))) : 0,
         told: 0,
         fitted: 0,
         verve: 0.85 + Math.random() * 0.3,
@@ -3854,8 +3909,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
      * drawn as, with nothing left of the drawing, so that it can go on from
      * its end. By itself it is first laid on the page where it stands, each
      * point of it where it was seen and as far off the page as it was, and
-     * it sinks onto the page as it sets off. In a figure of several it stays
-     * in its own square, and comes down onto that.
+     * it stays that far off it. In a figure of several it stays in its own
+     * square, as high over that as it stood.
      */
     const uncoil = (s: Figure, part: Part): Wire | null => {
       const form = part.sym.layers[0]?.form;
@@ -3949,7 +4004,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
      * itself. By itself on the page it has the page, keeps off the edges, and
      * once it is long enough its other end comes along after it. In a figure
      * that goes about, or one of several parts, it keeps short and close.
-     * Any of it that was standing up off its plane lies down. And by itself
+     * One that stood up off its plane stays up: what there was of it keeps
+     * its height, and its end goes on in a long swell between as high as it
+     * stood and down on the page, so it is never a flat thing. And by itself
      * on the page it doodles: every so often it is distracted into one thing
      * (see `doodle`), does that and nothing else until it is done, and is let
      * get as much longer as that took, so that what it drew stays to be seen
@@ -3976,15 +4033,6 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         const u = spanOf(s) * scale;
         if (u < 1) continue;
         const { path, rise, breaks } = w;
-        if (w.up) {
-          const keep = Math.exp(-dt / WIRE_LIE);
-          let most = 0;
-          for (let i = 0; i < rise.length; i += 1) {
-            rise[i] = rise[i] * keep < 0.0004 ? 0 : rise[i] * keep;
-            most = Math.max(most, rise[i]);
-          }
-          w.up = most > 0;
-        }
         /* Which way in its own square each way across the page is. */
         const xx = s.right[0] * m[0] + s.up[0] * m[1] + s.Z[0] * m[2];
         const xy = s.right[1] * m[0] + s.up[1] * m[1] + s.Z[1] * m[2];
@@ -4083,6 +4131,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           w.seg += d / u;
           w.long += d / u;
           w.gone += d;
+          /* Its end is as far off the page as the swell has it. */
+          if (w.high > 0) rise[rise.length - 1] = w.high * (0.5 + 0.5 * Math.sin(w.gone / WIRE_SWELL + w.swell));
           /* Where it turned sharply, the next of it begins a new piece. */
           if (corner && w.seg * u > 0.5) w.seg = WIRE_STEP / u;
         }
@@ -4211,12 +4261,12 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       return true;
     };
 
-    /** The maze as it comes from the dock, for what its walls are drawn in if one has had every wall taken. */
+    /** The rows as they come from the dock, for what their walls are drawn in if one has had every wall taken. */
     const mazeSym = shapes.find((sym) => sym.id === "maze") ?? null;
 
     /**
-     * The plan a maze is built to. One fresh from the dock has the symbol's
-     * own walls, and one that has been at it before takes up where it left
+     * The plan a wall is run out to. One fresh from the dock has the symbol's
+     * own rows, and one that has been at it before takes up where it left
      * off.
      */
     const planOf = (part: Part, now: number): Plan | null => {
@@ -4226,17 +4276,17 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const plan = kept
         ? resume(kept, now, Math.random)
         : part.sym.id === "maze"
-          ? seed(Math.max(1, Math.round((part.sym.grid ?? 16) / 4)), now, Math.random)
+          ? seed(Math.round(((part.sym.grid ?? 15) + 1) / 2), now, Math.random)
           : null;
       if (plan) plans.set(part, plan);
       return plan;
     };
 
     /**
-     * A maze's walls are put up again from its plan. If its outermost wall
-     * has moved, the part's square is moved and made bigger with it, so every
-     * wall that has not changed stays just where it was and as high. It says
-     * whether the square did move.
+     * The walls are put up again from their plan. If what they all lie
+     * within has changed, the part's square is moved and made bigger or
+     * smaller with it, so every wall that has not changed stays just where
+     * it was and as high. It says whether the square did move.
      */
     const rewall = (s: Figure, part: Part, plan: Plan): boolean => {
       const from = part.sym.layers.length ? part.sym : mazeSym;
@@ -4255,18 +4305,17 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         m[11] = to[2];
         plan.frame = next;
       }
-      redress(s, part, walled(from, lots(plan, clock), plan.frame, copy(plan)));
+      redress(s, part, walled(from, lots(plan, clock), plan.frame, copy(plan), bars(plan)));
       return moved;
     };
 
     /**
-     * A maze that is awake is being built, and by itself: each of its walls
-     * has a will of its own. One strides a side of itself out, one goes up
-     * in open ground, a court that has got big fills with walls one inside
-     * another, so that it comes to be somewhere, and not the same sign
-     * again. Whatever one of them does takes its time: a wall comes up out
-     * of the ground to its height, and one that is left behind goes down
-     * into it. Its outermost wall keeps to the page.
+     * Rows that are awake are made one wall, and the end of that wall is run
+     * out across the page: in straight lengths, turning only at right
+     * angles, round what there is of it and off into open ground, and never
+     * into itself. What stands whole is only put up again at a corner; in
+     * between, the end that is on its way is a length to itself, drawn
+     * again each frame as far as it has got. All of it keeps to the page.
      */
     const civilize = (s: Figure, now: number) => {
       if (spanOf(s) <= 0.5) return;
@@ -4297,27 +4346,26 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           }
           return true;
         };
-        const changed = act(plan, now, Math.random, outside);
+        /* One that goes about, or has weight, is never let get long: its other end is taken back as this one is run out. */
+        const changed = act(plan, now, Math.random, outside, free ? undefined : 84);
         if (changed >= 0) {
           if (rewall(s, part, plan)) moved = true;
-          /* Its outer walls are what things knock against. */
-          if (changed <= 1) outer = true;
+          /* All of it is what things knock against. */
+          outer = true;
+          continue;
         }
-        /* What is on its way up or down is so much further on. */
-        const going = heights(plan, now);
-        if (!going) continue;
+        /* Whichever ends are on their way are so much further on. */
+        const going = bars(plan);
         for (const d of s.drawn) {
           if (d.part !== part || !d.layer.tag) continue;
-          const high = going.get(d.layer.tag);
-          if (high === undefined || Math.abs(high - (d.layer.reach ?? 1)) < 1e-4) continue;
-          d.layer.reach = high;
-          d.depth = NaN;
+          const bar = going.find((each) => each.tag === d.layer.tag);
+          if (bar && rebar(d.layer, bar, plan.frame)) d.depth = NaN;
         }
       }
       if (moved) {
-        /* Its dots are far apart now, and off by themselves. */
+        /* Its dots are far apart now, and off by themselves. And its square is only as big as what is in it: a wall that has been taken back leaves no room behind it. */
         s.quiet = true;
-        refit(s, []);
+        refit(s, [], true);
       }
       if (moved || outer) {
         s.rev += 1;
@@ -4325,7 +4373,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       }
     };
 
-    /** A maze put to sleep with something half done has it done: nothing stands half up. */
+    /** A wall put to sleep with an end on its way has it stop at the nearest square it could turn on: nothing is left part way. */
     const settleWalls = (s: Figure) => {
       let any = false;
       for (const part of s.parts) {
@@ -4484,7 +4532,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         ];
       }
 
-      /* A block's dots are only there while the pointer is on it or by it, and never while its body is what moves it. Before there is a block, they always are, unless it came of another, or has grown: then they are far apart, and off by themselves. */
+      /* A block's dots are only there while the pointer is on it or by it, or it is picked, and never while its body is what moves it. Before there is a block, they always are, unless it came of another, or has grown: then they are far apart, and off by themselves. */
       const around = (margin: number) =>
         pointer !== null &&
         !band &&
@@ -4496,7 +4544,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const lone = wiry(s);
       const by = (margin: number) => (lone ? pointer !== null && !band && onBody(s, pointer) : around(margin));
       const rate = (over: number) => (reduce.matches ? 1 : 1 - Math.exp(-dt / over));
-      if (!bound(s) && ((floorsOf(s) === 0 && !((s.quiet || s.vines.length > 0) && !s.single)) || mine !== null || by(NEAR))) {
+      if (!bound(s) && ((floorsOf(s) === 0 && !((s.quiet || s.vines.length > 0) && !s.single)) || mine !== null || s.picked || by(NEAR))) {
         s.away = 0;
         s.dots += (1 - s.dots) * rate(SHOW);
       } else {
@@ -4656,8 +4704,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const wobble = s.mind && s.mind.bob === "bubble" && !reduce.matches ? 0.035 * Math.sin(clock / 330 + s.mind.swell) * Math.min(1, Math.max(0, s.mind.rise) / LIGHT) : 0;
       place(s.group, span * grown * (1 + (busy ? 0.012 : 0.06) * s.pulse + breath + wobble));
 
-      /* Picked or not, its room is only there under the pointer: what says it is picked is the line round it. */
-      const alpha = Math.min(1, s.room);
+      /* Its room is there under the pointer, and for as long as it is picked: then it is ruled in red, and more heavily, and the line round the shape is there as well. */
+      const alpha = Math.max(Math.min(1, s.room), s.glow);
       s.cage.group.visible = alpha > 0.01;
       if (alpha <= 0.01) return;
       place(s.cage.group, span * grown);
@@ -4669,6 +4717,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         look.uniforms.uFrom.value.set(s.anchor === "a" ? -0.5 : 0.5, s.anchor === "a" ? 0.5 : -0.5);
         look.uniforms.uPer.value = span / (CELL * RULE);
         look.uniforms.uAlpha.value = look === s.cage.front ? alpha * thick : alpha;
+        look.uniforms.uInk.value.set(0.043 + (1 - 0.043) * s.glow, 0.043 + (0.137 - 0.043) * s.glow, 0.043 + (0.22 - 0.043) * s.glow);
+        look.uniforms.uRule.value = (look === s.cage.front ? 0.07 : 0.15) * (1 + 1.7 * s.glow);
       }
     };
 
@@ -4680,7 +4730,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
     };
 
     /** The edges of a figure's room, as a marquee: the ones behind it fainter. */
-    const edges = (s: Figure, alpha: number, offset: number) => {
+    const edges = (s: Figure, alpha: number, offset: number, picked: boolean) => {
       /* As big as it is drawn, if it is a ship off the page. */
       const grown = sized(s);
       const span = spanOf(s) * grown;
@@ -4707,7 +4757,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       ctx.setLineDash([5, 4]);
       ctx.lineDashOffset = offset;
       ctx.lineWidth = 1;
-      ctx.strokeStyle = INK;
+      ctx.strokeStyle = picked ? PICK : INK;
       for (let i = 0; i < 8; i += 1) {
         for (let axis = 0; axis < 3; axis += 1) {
           const bit = 1 << axis;
@@ -4716,7 +4766,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           const seen = flat || [0, 1, 2].some((other) => other !== axis && faces(other, (i & (1 << other)) !== 0));
           const p = corner(i);
           const q = corner(i | bit);
-          ctx.globalAlpha = alpha * (seen ? 0.5 : 0.16);
+          ctx.globalAlpha = alpha * (picked ? (seen ? 0.85 : 0.32) : seen ? 0.5 : 0.16);
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(q.x, q.y);
@@ -4726,8 +4776,11 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       ctx.setLineDash([]);
     };
 
-    const frame = (now: number) => {
+    /* How far on the page's own time is from the browser's: only ever anything while it is being looked over (see `rush`, below). */
+    let skew = 0;
+    const frame = (stamp: number) => {
       raf = requestAnimationFrame(frame);
+      const now = stamp + skew;
       const dt = Math.min(64, now - last);
       last = now;
       const k = reduce.matches ? 1 : 1 - Math.exp(-dt / SETTLE);
@@ -4946,8 +4999,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       for (const s of figures) {
         const alpha = Math.max(0, Math.min(1, s.dots));
         if (!s.single && s.apart > 1) {
-          const room = Math.min(1, s.room);
-          if (room > 0.01) edges(s, room, mineOf(s) !== null ? march : 0);
+          const room = Math.max(Math.min(1, s.room), s.glow);
+          const lit = s.glow > 0.5;
+          if (room > 0.01) edges(s, room, mineOf(s) !== null || lit ? march : 0, lit);
         } else if (s.glow > 0.01) {
           /* A picked dot has a ring. */
           ctx.globalAlpha = s.glow * 0.85;
@@ -4963,25 +5017,17 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         if (alpha < 0.01) continue;
         ctx.globalAlpha = alpha;
         ctx.lineWidth = 1.5;
-        ctx.fillStyle = INK;
         ctx.strokeStyle = GROUND;
-        /* Until anything has been touched, the one dot breathes, to say it can be. */
+        /* Which is which is said by colour. Until anything has been touched, the one dot breathes, to say it can be. */
+        ctx.fillStyle = DOT_X;
         dot(s.a, touched ? R : R * (1 + 0.08 * Math.sin(now / 520)));
-        if (!s.single) dot(s.b, R);
-        if (s.third > 0.01) dot(s.c, R * s.third);
         if (!s.single) {
-          /* Which is which, said under the breath. */
-          ctx.fillStyle = GROUND;
-          ctx.font = `500 8px ${MONO}`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.globalAlpha = alpha * 0.34;
-          ctx.fillText("X", width / 2 + s.a[0], tall / 2 - s.a[1] + 0.5);
-          ctx.fillText("Y", width / 2 + s.b[0], tall / 2 - s.b[1] + 0.5);
-          if (s.third > 0.6) {
-            ctx.globalAlpha = alpha * 0.34 * s.third;
-            ctx.fillText("Z", width / 2 + s.c[0], tall / 2 - s.c[1] + 0.5);
-          }
+          ctx.fillStyle = DOT_Y;
+          dot(s.b, R);
+        }
+        if (s.third > 0.01) {
+          ctx.fillStyle = DOT_Z;
+          dot(s.c, R * s.third);
         }
       }
       /* The knob that spaces a picked figure's row out, on an edge of its room. */
@@ -5277,7 +5323,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       touched = true;
     };
 
-    /** The buttons. Effects and Weight act on whatever is picked, or on the figure in front, or with Shift on every one there is. Animate acts on whatever is picked, or on every one. */
+    /** The buttons. Effects and Weight act on whatever is picked, or on the figure in front, or with Shift on every one there is. Animate acts on whatever is picked, or on every one. Effects and Animate each have an All inside them, which is the same as Shift. */
     actRef.current = (what, all) => {
       if (held || band) return;
       if (what === "undo") {
@@ -5332,9 +5378,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         const target = mine[mine.length - 1] ?? (frontmost && drawn.includes(frontmost) ? frontmost : drawn[drawn.length - 1]);
         if (!target) return;
         mark();
-        /* With nothing picked it is everything on the page: all of it is woken, unless all of it already is. */
+        /* With nothing picked it is everything on the page: all of it is woken, unless all of it already is. Asked for all of it, it is the other way about: if anything is awake everything stops, so that the whole page can be stopped at once. */
         const every = all || !mine.length;
-        const on = every ? drawn.some((s) => !s.alive) : !target.alive;
+        const on = all ? !drawn.some((s) => s.alive) : every ? drawn.some((s) => !s.alive) : !target.alive;
         let lead: Figure = target;
         for (const s of every ? drawn : mine) {
           if (s.alive === on) continue;
@@ -5419,12 +5465,15 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
                 w.pen = [];
                 w.to = null;
               }
-              return [{ next: DOODLES[w.drew % DOODLES.length], left: w.pen.length, spare: Math.round(w.spare), points: w.path.length }];
+              /* And how far off the page it stood, and its highest and lowest points are now, in sides of its square. */
+              const off = w.rise.length ? [Math.min(...w.rise), Math.max(...w.rise)] : [0, 0];
+              return [{ next: DOODLES[w.drew % DOODLES.length], left: w.pen.length, spare: Math.round(w.spare), points: w.path.length, high: w.high, off }];
             }),
           ),
         state: () =>
           figures.map((s) => ({
             parts: s.parts.map((part) => part.sym.id),
+            skins: s.parts.map((part) => part.skin),
             cells: Math.round(spanOf(s) / CELL),
             height: Math.round(s.height * 100) / 100,
             single: s.single,
@@ -5445,6 +5494,20 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             dots: { a: s.a.slice(0, 2), b: s.b.slice(0, 2), c: s.c.slice(0, 2) },
           })),
         history: () => [past.length, future.length],
+        /* So many milliseconds of the page's time gone by at once, a frame at a time: for looking at what something comes to without waiting for it. */
+        rush: (ms = 1000) => {
+          for (let gone = 0; gone < ms; gone += 16) {
+            skew += 16;
+            frame(performance.now());
+            cancelAnimationFrame(raf);
+          }
+          raf = requestAnimationFrame(frame);
+        },
+        /* What a press at a place on the page would take hold of. */
+        under: (x: number, y: number) => {
+          const hit = under({ x, y });
+          return hit ? { id: hit.shape.parts[0].sym.id, part: hit.part } : null;
+        },
         moving: () =>
           figures
             .filter((s) => s.body && s.mind)
@@ -5474,7 +5537,19 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         layers: () =>
           figures.map((s) =>
             s.parts.map((part) => ({
-              plan: plans.get(part)?.loops.map((loop) => [loop.x0, loop.y0, loop.x1, loop.y1, loop.depth, loop.kind, loop.high, loop.takes > 0 ? 1 : 0]),
+              plan: ((plan) =>
+                plan && {
+                  rows: plan.rows,
+                  joined: plan.joined,
+                  corners: plan.nodes.length,
+                  end: plan.nodes[plan.nodes.length - 1],
+                  head: Math.round(plan.head * 100) / 100,
+                  tail: Math.round(plan.tail * 100) / 100,
+                  live: plan.live,
+                  left: plan.left,
+                  todo: plan.todo.length,
+                  box: plan.box,
+                })(plans.get(part)),
               layers: part.sym.layers.map((layer) => [layer.reach ?? 1, layer.tag ?? "", ...layer.outlines.map((o) => `${o.outer.length}+${o.holes.length}`)]),
             })),
           ),
@@ -5607,24 +5682,35 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       {/* Once there is a symbol: what it is made of, whether it is awake, whether it falls, and whether it is one thing or several. */}
       <div className="sb-tools" role="group" aria-label="Block">
         <div className="sb-kit">
-        <button className="sb-tool" type="button" data-tool="effects" onClick={(event) => actRef.current("effects", event.shiftKey)}>
-          <span>Effects</span>
-          <span className="sb-says" data-says="skin">
-            Ink
-          </span>
-        </button>
-        <button
-          className="sb-tool"
-          type="button"
-          data-tool="animate"
-          aria-pressed="false"
-          onClick={(event) => actRef.current("animate", event.shiftKey)}
-        >
-          <span>Animate</span>
-          <span className="sb-says" data-says="animate">
-            Off
-          </span>
-        </button>
+        {/* Effects and Animate each have a small button inside them, which does the same to every symbol on the page. */}
+        <div className="sb-pair">
+          <button className="sb-tool" type="button" data-tool="effects" onClick={(event) => actRef.current("effects", event.shiftKey)}>
+            <span>Effects</span>
+            <span className="sb-says" data-says="skin">
+              Ink
+            </span>
+          </button>
+          <button className="sb-every" type="button" aria-label="Effects, for every symbol" onClick={() => actRef.current("effects", true)}>
+            All
+          </button>
+        </div>
+        <div className="sb-pair">
+          <button
+            className="sb-tool"
+            type="button"
+            data-tool="animate"
+            aria-pressed="false"
+            onClick={(event) => actRef.current("animate", event.shiftKey)}
+          >
+            <span>Animate</span>
+            <span className="sb-says" data-says="animate">
+              Off
+            </span>
+          </button>
+          <button className="sb-every" type="button" aria-label="Animate, for every symbol" onClick={() => actRef.current("animate", true)}>
+            All
+          </button>
+        </div>
         <button
           className="sb-tool"
           type="button"

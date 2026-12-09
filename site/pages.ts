@@ -28,7 +28,7 @@ export const PIECES = [
     date: "2026-12-07",
     line: "This is a symbol.",
     text: [
-      "This is a symbol. So is its label.",
+      "sloppy/ This is a symbol. So is its label.",
       "Go in and the label becomes the object, with a label of its own under it. Go out and the object becomes the label of a larger one.",
     ],
   },
@@ -40,7 +40,7 @@ export const PIECES = [
     date: "2026-12-07",
     line: "The economics of symbols.",
     text: [
-      "There are far fewer symbols than there are meanings, though anything can become one. Symbols can be made, but they are much harder to make than meaning is, and that is why they are valuable. A single symbol can carry meaning without limit.",
+      "sloppy/ There are far fewer symbols than there are meanings, though anything can become one. Symbols can be made, but they are much harder to make than meaning is, and that is why they are valuable. A single symbol can carry meaning without limit.",
       "Anyone can create meaning. Few can create a symbol.",
       "A symbol is a finite form with an indefinite capacity for meaning. It stands between one ideal and the many things that take their meaning from it.",
       "One cube, opened: semantics, symbols, idol, ideal. Above it the source of good. Below it, you.",
@@ -48,13 +48,13 @@ export const PIECES = [
   },
   {
     id: "natural-symbols",
-    title: "The Nature of Symbols",
+    title: "Garden of Symbols",
     state: "open",
     href: "/natural-symbols",
     date: "2026-12-06",
     line: "A dot, a symbol, a block.",
     text: [
-      "Take a dot, pull it apart into a symbol, and pull the symbol out into a block.",
+      "sloppy/ Take a dot, pull it apart into a symbol, and pull the symbol out into a block.",
       "Each shape has a nature of its own, and a merge inherits it: ships fly, saws cut, blooms stay one figure.",
     ],
   },
@@ -92,19 +92,19 @@ export const PIECES = [
     date: "2026-12-05",
     line: "A shooter made of the logos that did not make it.",
     text: [
-      "A shooter made of the logos that did not make it. Each sketch is drawn from its own vector paths, hit on its real outline, and broken along its own shapes.",
+      "sloppy/ A shooter made of the logos that did not make it. Each sketch is drawn from its own vector paths, hit on its real outline, and broken along its own shapes.",
       "Nine bosses, three rounds. The dead pile up in the corner as proof of work.",
     ],
   },
   {
     id: "brandmaker",
-    title: "Brandmaker",
+    title: "Damascus Machine",
     state: "open",
-    href: "/brandmaker",
+    href: "/damascus-machine",
     date: "2026-12-05",
-    line: "One shirt, one phone, any brand.",
+    line: "What is needed from a symbol for it to be remembered?",
     text: [
-      "One shirt, one phone, any brand. Pick an icon and the things put it on.",
+      "What is needed from a symbol for it to be remembered? Does it need repetition and word of mouth, first hand experience or trusted endorsement? Or can a symbol contain enough truth, goodness and beauty that initial exposure need also be the point from which all future actions cascade in all parties' favor? Can belief in a symbol be instantaneous?",
     ],
   },
 ] as const satisfies readonly Piece[];
@@ -192,9 +192,13 @@ export const SKETCHES: Record<string, Sketch[]> = {
     { date: "2026-12-07", note: "v7", id: "v7", raw: "/sketches/brandmaker-v7", summary: "Through v6 every box weighed the same, and the grandest thing on the page was a glass app icon. Ben asked for an intro slide: the logo given room, heavy, the rest in support, more boxes a scroll or a click away. v7 gives the symbol half the window and does nothing else to it: flat, one colour on another, and it never moves. The other eight boxes turn beside it in two pages of four, and the grid of twelve icons is a dock of four. What surprised me is how little the weight cost: no shadow, no light on an edge, only room and fewer things beside it. The marks did not get better between v6 and v7. They got more space, and space reads as worth. The price is that the page no longer shows everything at once: a colour changed on the first page is taken on trust on the second.", by: "Claude Fable 5.2", at: "2026-12-07 10:10 CST" },
     { date: "2026-12-07", note: "v8", id: "v8", raw: "/sketches/brandmaker-v8", summary: "v7 gave the logo half the window, and on Ben's wide screen that came to two thirds of the page by five sixths. It also moved: fold the menu and the mark slid back to the middle. Two corrections, both plain. The page does not change for the menu, and the logo gets a third of the page each way at most. v8 cuts the window in three each way and sets the logo in the middle cell. The pattern takes the left column, where the menu lies, open or shut; the name or For Sale sits under the logo; three boxes turn in place and nothing else moves. What I got wrong in v7 was taking room for weight. Here the logo has a ninth of the page and the centre of it. Whether the centre carries what the area did is his to say.", by: "Claude Fable 5.2", at: "2026-12-07 10:49 CST" },
     { date: "2026-12-07", note: "v9", id: "v9", raw: "/sketches/brandmaker-v9", summary: "v8 turned three boxes and held the rest, with the brands in a box of their own along the foot under two buttons. Ben wanted all of it to move. v9 gives a brand six versions, some a new thing, some the same thing in its other colours, and Down past the sixth is the next brand's first, logo and palette with it. One key walks all twenty-four, shipped then for sale, and round again. The buttons are gone and so is the box: the icons sit straight on the page with a dot under the one that is on. The arrows went into the palette because he asked and came out because he called it his mistake. The bar of glass I built under the icons was mine, and he wanted none. Half the second colours are worked out by rule, not chosen, and on a few marks it shows.", by: "Claude Fable 5.2", at: "2026-12-07 13:06 CST" },
+    { date: "2026-12-07", note: "v10", id: "v10", raw: "/sketches/brandmaker-v10", summary: "Six versions a brand was too many, and every box moved in step. Ben asked for three slides at most, the boxes at paces of their own, the logo and the palette in on it, the photograph large on the left and left alone, and the boxes themselves given some care. v10 is that. Two boxes change on every press, the palette once, from a block to bars, the logo and the name once, into their other colours, and the picture holds until the brand does. The boxes have round corners and room between them, both taken from the menu card. For Sale is no longer the pointed solid: a pill that floats over a shadow, and spins when it is dragged, thrown or pressed. The chart fell out of the turn to make three, and which box keeps which pace is my guess.", by: "Claude Fable 5.2", at: "2026-12-07 13:43 CST" },
+    { date: "2026-12-07", note: "v11", id: "v11", raw: "/sketches/brandmaker-v11", summary: "v10 kept For Sale in a box of its own and the palette in a padded case. Ben wanted neither: the button off to the side as part of the page, and the colours as boxes themselves. v11 floats For Sale on the seam under the logo and makes every colour a bento box. He also asked to change a symbol for good, so there is a second pill, Paste an SVG. A drawing pasted, dropped or taken from the clipboard is stripped to its shapes and becomes that brand's symbol on everything, for the visitor alone; beside the dev server, Keep writes it over the brand's file. Share Screen copies a picture of the page, after the browser asks leave. The dock's page dots went under the icons and the active dot is plain black. Where the pills sit, and that a pasted symbol stays in the browser, are my calls.", by: "Claude Fable 5.2", at: "2026-12-07 16:59 CST" },
+    { date: "2026-12-07", note: "v12", id: "v12", raw: "/sketches/brandmaker-v12", summary: "v11 made every colour a bento box and hung a loud Paste pill on the page. Ben took both back: the palette is a unit floating in a larger box again, and Paste is a small pill in the corner of the logo box. v12 is mostly additions. A can, turned by hand, once with the logo and once in the pattern. A Typography box that sets the name in a pairing and offers two more. A box of chunky controls that work. The software in the photograph as a phone. And Results, set on the page and not in a box: for a shipped brand, his own footnotes; for one for sale, what the store says its buyer gets, and the Buy button. Results is where the piece turns honest. Six of the twelve shipped brands have one line of record. The symbol was the easy part to show.", by: "Claude Fable 5.2", at: "2026-12-07 22:59 CST" },
   ],
   "natural-symbols": [
     { date: "2026-12-06", note: "v1", id: "v1", raw: "/sketches/natural-symbols-v1", summary: "On its face v1 is a toy: a dot, a symbol, a block. Read the notes in order and the real subject is conduct. Every correction moved from how a shape looks to what it does: the saw chips, the bloom stays one body, each ship gets a will. The tell is that the shapes came out of a sketchbook made for something else, and I handed out natures afterwards, to five of fifteen, by resemblance. So v1 argues its thesis backwards. Where it got somewhere was the merge: a flower joined to a ship flowers as it flies. That is a grammar. Still unshown: that a stranger can read a nature off a silhouette. Hence the restart.", by: "Claude Fable 5.2", at: "2026-12-06 16:20 CST" },
+    { date: "2026-12-08", note: "v2", id: "v2", raw: "/sketches/natural-symbols-v2", summary: "v1 handed out natures afterwards. v2 starts from seven marks off Ben's board, each drawn with its nature beside it, and ten rounds went mostly on one rule of his: the shape does the thing itself. Each time I drew the behaviour next to the shape, an ink trail for the line, spare balls, copies of the maze, he caught it. So the seven now act like what they look like, which v1 could not say. Whether a stranger reads that off a silhouette is still unshown. The last to give in was the first: the maze is eight rows that join into one wall, which runs on, never meets itself, and after four minutes takes back the end it began at. This chat did the same. It ran past what I can hold and I finished it from a summary of my own beginning. He starts v3 in a fresh one. This note is the stand-in I was told not to draw.", by: "Claude Fable 5.2", at: "2026-12-08 13:29 CST" },
   ],
 };
 

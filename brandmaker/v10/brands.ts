@@ -28,6 +28,10 @@ import { MARKS } from "./marks";
  * A brand that gives a thing no second set has its first the other way
  * round: marked in what it was filled with, and filled with what it was
  * marked in.
+ *
+ * Since the tenth the logo comes twice too (`logo2`), which is what the
+ * icon wears the second time unless the brand gives the logo colours of
+ * its own.
  */
 
 /** How a name is set where the brand sets it: the shirt, the cover, the phone. */
@@ -52,8 +56,8 @@ export type Wear = { ground: number | readonly [number, number]; on: number; dra
  */
 export type First = "logo" | "icon" | "shirt" | "phone" | "cover" | "pattern" | "name";
 
-/** The same things a second time, in another set of colours. The logo is not one of them: it is the one thing that stays as it is. */
-export type Again = "icon2" | "shirt2" | "phone2" | "cover2" | "pattern2" | "name2";
+/** The same things a second time, in another set of colours. */
+export type Again = "logo2" | "icon2" | "shirt2" | "phone2" | "cover2" | "pattern2" | "name2";
 
 export type Part = First | Again;
 
@@ -209,9 +213,12 @@ function brand(set: Setting): Brand {
   const binds = set.binds ?? marks.map(near);
   const first = { ...set.wear, name: set.wear.name ?? set.wear.cover, logo: set.wear.logo ?? set.wear.icon };
   const again = (wear: Wear) => round(wear, set.palette, binds[wear.mark - 1] ?? binds[0]);
+  const icon2 = set.wear.icon2 ?? again(first.icon);
   const wear = {
     ...first,
-    icon2: set.wear.icon2 ?? again(first.icon),
+    // The logo goes with the icon the second time as it does the first, unless it has colours of its own either time.
+    logo2: set.wear.logo2 ?? (set.wear.logo ? again(first.logo) : icon2),
+    icon2,
     shirt2: set.wear.shirt2 ?? again(first.shirt),
     phone2: set.wear.phone2 ?? again(first.phone),
     cover2: set.wear.cover2 ?? again(first.cover),

@@ -15,9 +15,10 @@ import "./picture.css";
  * Beside `npm run dev` the box is also the workshop. Under the pointer it
  * has a row of small controls: the drafts to go through, Keep, Again (the
  * same prompt once more) and Brief. Brief opens the form: what the brand
- * is, what the picture shows, how it feels. Write has the writer turn the
- * form into a prompt, which can be changed by hand, and Draft sends the
- * prompt off. None of that is on the published site, which has no workshop
+ * is, what the picture shows, how it feels. Under those, Write prompt has
+ * the writer turn them into a prompt, which can be changed by hand, and
+ * under the prompt, Draw picture sends it off and shuts the form on the
+ * picture that comes back. None of that is on the published site, which has no workshop
  * to ask (app/api/brandmaker/picture).
  */
 
@@ -83,6 +84,7 @@ export default function Picture({
   colours,
   tokens,
   mark,
+  screen,
 }: {
   id: string;
   name: string;
@@ -96,6 +98,8 @@ export default function Picture({
   tokens: readonly string[];
   /** The brand's mark, drawn in a square of 100. */
   mark: ReactNode;
+  /** What stands over the photograph in place of the window, where a draft draws its own (the twelfth: a phone's screen). */
+  screen?: ReactNode;
 }) {
   const entry = useEntry(id);
   const drafts = entry?.drafts ?? [];
@@ -110,6 +114,7 @@ export default function Picture({
   return (
     <div className="bp" style={{ "--bp-ground": ground, "--bp-ink": ink } as CSSProperties}>
       {shown ? <img key={shown.file} className="bp-photo" src={AT + shown.file} alt="" draggable={false} /> : null}
+      {screen ?? (
       <div className="bp-win" role="img" aria-label={`Software, ${name}`}>
         <div className="bp-bar">
           <i />
@@ -140,6 +145,7 @@ export default function Picture({
           </div>
         </div>
       </div>
+      )}
       {WORKSHOP ? <Workshop id={id} name={name} says={says} tokens={tokens} entry={entry} shown={shown} show={setAt} /> : null}
     </div>
   );
@@ -203,7 +209,10 @@ function Workshop({
   };
   const draft = async (from: string) => {
     const next = await run("draft", { prompt: from, brief });
-    if (next) show(next.drafts[next.drafts.length - 1].file);
+    if (!next) return;
+    show(next.drafts[next.drafts.length - 1].file);
+    // The form lies over the picture, so it gets out of the way of the new one.
+    setOpen(false);
   };
   const keep = async () => {
     if (!shown) return;
@@ -256,16 +265,19 @@ function Workshop({
           {field("about", "About")}
           {field("picture", "Picture")}
           {field("feel", "Feel")}
+          {/* Each button stands under what it reads: the three lines make the prompt, and the prompt makes the picture. */}
+          <div className="bp-do">
+            <button type="button" disabled={!!busy} onClick={write}>
+              {busy === "write" ? "Writing" : "Write prompt"}
+            </button>
+          </div>
           <label className="bp-field" data-long="">
             <span>Prompt</span>
             <textarea rows={5} value={prompt} onChange={(event) => setWritten(event.target.value)} />
           </label>
           <div className="bp-do">
-            <button type="button" disabled={!!busy} onClick={write}>
-              {busy === "write" ? "Writing" : "Write"}
-            </button>
             <button type="button" disabled={!!busy || !prompt.trim()} onClick={() => draft(prompt)}>
-              {busy === "draft" ? "Drawing" : "Draft"}
+              {busy === "draft" ? "Drawing" : "Draw picture"}
             </button>
             {failed ? <span className="bp-failed">{failed}</span> : null}
           </div>

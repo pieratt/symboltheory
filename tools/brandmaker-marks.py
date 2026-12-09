@@ -33,7 +33,7 @@ import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART = os.path.join(HERE, 'brandmaker', 'art')
-OUT = os.path.join(HERE, 'brandmaker', 'v9', 'marks.ts')
+OUT = os.path.join(HERE, 'brandmaker', 'v12', 'marks.ts')
 SVG = '{http://www.w3.org/2000/svg}'
 KEYS = 4      # a gradient keeps at most this many of its stops; the files' have a hundred and more
 BEND = 9.0    # and only those where its colour turns by more than this

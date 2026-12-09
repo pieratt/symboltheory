@@ -133,8 +133,10 @@ export type SymbolLayer = {
   pieces: Piece[];
   /** How much of the pull it takes, if not all of it: a wall that stands lower than the one inside it. */
   reach?: number;
-  /** What whoever made it knows it by, if its `reach` is something they go on changing. */
+  /** What whoever made it knows it by, if it is something they go on changing. */
   tag?: string;
+  /** If it is a straight length of wall that is on its way: the lines of its grid it went between when it was last drawn. */
+  bar?: number[];
   /** It comes up out of the page whichever way the pull goes: the stair of an arch, whose way down goes the other way. */
   up?: boolean;
 };
@@ -1427,10 +1429,9 @@ function build(sketch: Sketch): SymbolDef {
       return { rings: rings.map(ringOf), centre: about ?? centroid(o.outer), caps: capsOf(rings) };
     });
   const { pull } = sketch;
-  if (pull.kind === "tiers") {
-    /* Walls, each higher than the one outside it. */
-    layers.forEach((layer, at) => (layer.reach = (at + 1) / layers.length));
-    grid = 4 * layers.length;
+  if (pull.kind === "rows" && layers.length) {
+    /* Every row a wall, all of a height. They are a square thick and a square apart, so it is one square less across than twice as many as there are. */
+    grid = 2 * layers.reduce((sum, layer) => sum + layer.outlines.length, 0) - 1;
   } else if (pull.kind === "dart" && layers.length) {
     /* Every facet has one corner the others have too. That is where they all come to a point, so each ends up as a side. */
     const others = layers.slice(1);
@@ -2042,18 +2043,47 @@ export function leaf() {
   return sprig;
 }
 
+/** A straight length of wall, from one line of the grid to another, that need not be a whole number of squares long. */
+export type WallBar = { x0: number; y0: number; x1: number; y1: number; reach: number; tag: string };
+type WallFrame = { cx: number; cy: number; size: number };
+
+/** A wall is a square thick, however many squares there get to be: its top is never bevelled in further than leaves it a top. */
+const wallBevel = (frame: WallFrame) => Math.min(BEVEL, 0.3 / frame.size);
+
+const barOutline = (bar: WallBar, frame: WallFrame): Outline => {
+  const place = (x: number, y: number): P2 => ({ x: (x - frame.cx) / frame.size, y: (y - frame.cy) / frame.size });
+  return { outer: [place(bar.x0, bar.y0), place(bar.x1, bar.y0), place(bar.x1, bar.y1), place(bar.x0, bar.y1)], holes: [] };
+};
+
+/**
+ * A length of wall that is on its way has got further: its layer is drawn to
+ * where it is now. It says whether it had moved.
+ */
+export function rebar(layer: SymbolLayer, bar: WallBar, frame: WallFrame): boolean {
+  const was = layer.bar;
+  if (was && was[0] === bar.x0 && was[1] === bar.y0 && was[2] === bar.x1 && was[3] === bar.y1) return false;
+  const outline = barOutline(bar, frame);
+  layer.outlines = [outline];
+  layer.template = buildTemplate([outline], wallBevel(frame));
+  layer.bar = [bar.x0, bar.y0, bar.x1, bar.y1];
+  return true;
+}
+
 /**
  * Walls on a grid, raised from which squares of it are wall. Each lot of
  * squares is one height of wall: it takes `reach` of the pull. The grid is
  * `size` squares across the symbol's own square, with (`cx`, `cy`) at its
  * middle. The squares of a lot are joined up into as few outlines as they
- * make, so a wall is one piece from end to end and round its corners.
+ * make, so a wall is one piece from end to end and round its corners. A lot
+ * that says what straight lengths it is made of is knocked against as those.
+ * And each of `bars` is a length that is on its way, a layer to itself.
  */
 export function walled(
   from: SymbolDef,
-  lots: { reach: number; cells: [number, number][]; solid: boolean; tag?: string }[],
-  frame: { cx: number; cy: number; size: number },
+  lots: { reach: number; cells: [number, number][]; solid: boolean; tag?: string; blocks?: Box[] }[],
+  frame: WallFrame,
   plan: unknown,
+  bars: WallBar[] = [],
 ): SymbolDef {
   const first = from.layers[0];
   const layers: SymbolLayer[] = [];
@@ -2113,14 +2143,35 @@ export function walled(
     const outlines: Outline[] = made.map((each) => ({ outer: each.outer, holes: each.holes }));
     if (!outlines.length) continue;
     const pieces: Piece[] = [];
-    if (lot.solid) {
+    if (lot.solid && lot.blocks) {
+      /* The squares of each length, the last of them counted in. */
+      for (const block of lot.blocks) {
+        const points = [place(block.x0, block.y0), place(block.x1 + 1, block.y0), place(block.x1 + 1, block.y1 + 1), place(block.x0, block.y1 + 1)];
+        pieces.push({ points, centre: { x: (points[0].x + points[2].x) / 2, y: (points[0].y + points[2].y) / 2 } });
+      }
+    } else if (lot.solid) {
       for (const o of outlines) {
         const centre = centroid(o.outer);
         for (const points of convexPieces(o.outer)) pieces.push({ points, centre });
       }
     }
-    /* A wall is a square thick, however many squares there get to be: its top is never bevelled in further than leaves it a top. */
-    layers.push({ color: first.color, slot: first.slot, tier: 0, outlines, template: buildTemplate(outlines, Math.min(BEVEL, 0.3 / frame.size)), form: PLAIN, loft: [], pieces, reach: lot.reach, tag: lot.tag });
+    layers.push({ color: first.color, slot: first.slot, tier: 0, outlines, template: buildTemplate(outlines, wallBevel(frame)), form: PLAIN, loft: [], pieces, reach: lot.reach, tag: lot.tag });
+  }
+  for (const bar of bars) {
+    const outline = barOutline(bar, frame);
+    layers.push({
+      color: first.color,
+      slot: first.slot,
+      tier: 0,
+      outlines: [outline],
+      template: buildTemplate([outline], wallBevel(frame)),
+      form: PLAIN,
+      loft: [],
+      pieces: [],
+      reach: bar.reach,
+      tag: bar.tag,
+      bar: [bar.x0, bar.y0, bar.x1, bar.y1],
+    });
   }
   return { ...from, id: `${from.id.split("/")[0]}/plan`, layers, form: null, finishes: [], sunk: false, grid: frame.size, plan };
 }

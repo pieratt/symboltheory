@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import SymbolBuilder from "../../builder/v2/SymbolBuilder";
-import { KEYS, STAGES } from "../../builder/v2/copy";
+import { pageMeta } from "../../site/meta";
+import SymbolBuilder from "../../builder/v3/SymbolBuilder";
+import { KEYS, STAGES } from "../../builder/v3/copy";
 import Corner from "../../site/Corner";
 
-export const metadata: Metadata = {
-  title: "Natural Symbols — Symboltheory",
+export const metadata: Metadata = pageMeta({
+  title: "Garden of Symbols",
   description: "Take a dot, pull it apart into a symbol, and pull the symbol out into a block.",
-};
+  path: "/natural-symbols",
+});
 
-const REVISED = "6 Dec 2026";
+const REVISED = "8 Dec 2026";
 
 const SECTIONS = [
   { id: "build", label: "Build" },
@@ -21,7 +23,7 @@ export default function NaturalSymbolsPage() {
     <SymbolBuilder>
       <Corner
         page="natural-symbols"
-        name="Natural Symbols"
+        name="Garden of Symbols"
         date={REVISED}
         line="A dot, a symbol, a block"
         open
