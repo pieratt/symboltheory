@@ -17,7 +17,7 @@
  * prefixed .sl-corner so that no page's sheet can restyle it; it stands
  * over everything (z-index 40, above the grain the pages lay at 6).
  *
- * Kill Your Darlings is not part of the app and links this same sheet:
+ * Scalewars is not part of the app and links this same sheet:
  * tools/sync-game.sh copies it out. Its own sections (About, Levels,
  * Scores, Shop) live in a second card under the menu, .kyd-own.
  */
@@ -1102,7 +1102,7 @@
   border: 0;
 }
 
-/* ── The game's own card (Kill Your Darlings only) ────────────────────── */
+/* ── The game's own card (Scalewars only) ────────────────────── */
 
 /*
  * About, Levels, Scores and Shop: the game says these for itself, in a

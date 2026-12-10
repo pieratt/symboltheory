@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kill Your Darlings · Symboltheory</title>
+<title>Scalewars · Symboltheory</title>
 <style>
 /*
- * Kill Your Darlings, as a post on Symboltheory.
+ * Scalewars, as a post on Symboltheory.
  *
  * The game has the whole window. Everything that is said sits over its top left corner, with nothing behind it:
  * the headline, then a small box of text that scrolls inside itself. That corner is the same on every page of the
@@ -168,7 +168,7 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
   <h1 class="sl-head" id="head">SYMBOLTHEORY</h1>
   <div class="sl-panel" id="panel">
     <header class="sl-top">
-      <p class="sl-name">Kill Your Darlings</p>
+      <p class="sl-name">Scalewars</p>
       <p class="sl-date" id="p-date"></p>
       <p class="sl-line">A shooter made of the logos that did not make it</p>
     </header>
@@ -256,7 +256,7 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
   </div>
 </div>
 
-<script src="/kill-your-darlings/darlings.js?v=1796019593"></script>
+<script src="/scalewars/darlings.js?v=1796019593"></script>
 <script>
 const KYD = window.KYD, $ = id => document.getElementById(id);
 const cv = $('c'), g = cv.getContext('2d'), probe = document.createElement('canvas').getContext('2d');
@@ -322,7 +322,7 @@ function loadPack(key) {
     if (waiting[key]) { waiting[key].push([res, rej]); return; }
     waiting[key] = [[res, rej]];
     const ask = left => {                              // a busy local server can drop a request: ask again, twice at most
-      const s = document.createElement('script'); s.src = '/kill-your-darlings/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
+      const s = document.createElement('script'); s.src = '/scalewars/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
       s.onerror = () => {
         s.remove();
         if (left > 0) return setTimeout(() => ask(left - 1), 400);

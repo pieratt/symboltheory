@@ -1,6 +1,6 @@
 /**
  * What the menu does, in plain script, so that the page that is not part of
- * the app (Kill Your Darlings) can use the very same file. tools/sync-game.sh
+ * the app (Scalewars) can use the very same file. tools/sync-game.sh
  * copies it out for that page.
  *
  * The markup is already there, and an inline script in it has already put

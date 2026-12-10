@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kill Your Darlings · Symboltheory</title>
+<title>Scalewars · Symboltheory</title>
 <meta name="description" content="A shooter made of the logos that did not make it.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Symboltheory">
-<meta property="og:title" content="Kill Your Darlings">
+<meta property="og:title" content="Scalewars">
 <meta property="og:description" content="A shooter made of the logos that did not make it.">
-<meta property="og:url" content="https://symboltheory.com/kill-your-darlings">
-<meta property="og:image" content="https://symboltheory.com/opengraph-image">
+<meta property="og:url" content="https://thisisasymbol.com/scalewars">
+<meta property="og:image" content="https://thisisasymbol.com/opengraph-image">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:creator" content="@pieratt">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fragment+Mono&display=swap">
-<link rel="stylesheet" href="/kill-your-darlings/corner.css">
+<link rel="stylesheet" href="/scalewars/corner.css">
 <style>
 /*
- * Kill Your Darlings, as a post on Symboltheory.
+ * Scalewars, as a post on Symboltheory.
  *
  * The game has the whole window. Everything that is said sits over its top left corner, with nothing behind it:
  * the headline, then a small box of text that scrolls inside itself. That corner is the same on every page of the
@@ -157,7 +157,7 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
 <canvas id="c"></canvas>
 
 <!-- corner: made by symboltheory/tools/game-corner.py from site/pages.ts -->
-<div class="sl-corner" data-sl-corner data-here="kill-your-darlings">
+<div class="sl-corner" data-sl-corner data-here="scalewars">
   <div class="sl-panel" id="panel" data-sl-clear="corner" data-tab="index">
     <h1 class="sl-head" id="head"><a href="/">Symboltheory</a><button type="button" class="sl-fold" data-fold aria-label="Fold the menu"></button></h1>
     <div class="sl-box">
@@ -232,10 +232,10 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
             </ol>
           </div>
         </li>
-        <li class="sl-row" data-row="kill-your-darlings" data-live="" data-here="" data-href="/kill-your-darlings">
-          <div class="sl-bar"><span class="sl-tt"><span class="sl-name">Kill Your Darlings</span><span class="sl-sub">sloppy/ A shooter made of the logos that did not make it.</span><span class="sl-meta"><span data-ago="2026-12-05">Dec 5</span><span>3 logs</span><button type="button" data-more aria-expanded="false">Read more</button></span></span><button type="button" class="sl-rmore" data-more aria-expanded="false" aria-label="Expand"></button></div>
+        <li class="sl-row" data-row="scalewars" data-live="" data-here="" data-href="/scalewars">
+          <div class="sl-bar"><span class="sl-tt"><span class="sl-name">Scalewars</span><span class="sl-sub">sloppy/ A shooter made of the logos that did not make it.</span><span class="sl-meta"><span data-ago="2026-12-05">Dec 5</span><span>3 logs</span><button type="button" data-more aria-expanded="false">Read more</button></span></span><button type="button" class="sl-rmore" data-more aria-expanded="false" aria-label="Expand"></button></div>
           <div class="sl-x">
-            <div class="sl-post" data-kicker="Symboltheory 9:" data-title="Kill Your Darlings" data-by="5 Dec 2026, Ben Pieratt">
+            <div class="sl-post" data-kicker="Symboltheory 9:" data-title="Scalewars" data-by="5 Dec 2026, Ben Pieratt">
               <p>sloppy/ A shooter made of the logos that did not make it. Each sketch is drawn from its own vector paths, hit on its real outline, and broken along its own shapes.</p>
               <p>Nine bosses, three rounds. The dead pile up in the corner as proof of work.</p>
             </div>
@@ -243,9 +243,9 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
           </div>
           <div class="sl-rowlogs">
             <ol class="sl-logs">
-              <li><a class="sl-lbar" href="/sketches/kill-your-darlings/v3"><span class="sl-ldate">Dec 4</span><span class="sl-lnote">v3</span></a></li>
-              <li><a class="sl-lbar" href="/sketches/kill-your-darlings/v2"><span class="sl-ldate">Dec 4</span><span class="sl-lnote">v2</span></a></li>
-              <li><a class="sl-lbar" href="/sketches/kill-your-darlings/v1"><span class="sl-ldate">Dec 3</span><span class="sl-lnote">v1</span></a></li>
+              <li><a class="sl-lbar" href="/sketches/scalewars/v3"><span class="sl-ldate">Dec 4</span><span class="sl-lnote">v3</span></a></li>
+              <li><a class="sl-lbar" href="/sketches/scalewars/v2"><span class="sl-ldate">Dec 4</span><span class="sl-lnote">v2</span></a></li>
+              <li><a class="sl-lbar" href="/sketches/scalewars/v1"><span class="sl-ldate">Dec 3</span><span class="sl-lnote">v1</span></a></li>
             </ol>
           </div>
         </li>
@@ -364,7 +364,7 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
   </div>
 </div>
 
-<script src="/kill-your-darlings/darlings.js?v=1796519826"></script>
+<script src="/scalewars/darlings.js?v=1796519826"></script>
 <script>
 const KYD = window.KYD, $ = id => document.getElementById(id);
 const cv = $('c'), g = cv.getContext('2d'), probe = document.createElement('canvas').getContext('2d');
@@ -433,7 +433,7 @@ function loadPack(key) {
     if (waiting[key]) { waiting[key].push([res, rej]); return; }
     waiting[key] = [[res, rej]];
     const ask = left => {                              // a busy local server can drop a request: ask again, twice at most
-      const s = document.createElement('script'); s.src = '/kill-your-darlings/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
+      const s = document.createElement('script'); s.src = '/scalewars/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
       s.onerror = () => {
         s.remove();
         if (left > 0) return setTimeout(() => ask(left - 1), 400);
@@ -2114,6 +2114,6 @@ deal(); renderLevels(); hud();
 startRun(Math.min(NL - 1, LEVELS.filter(c => save.cleared[c.key]).length));      // no title and no button: the page opens on the first level not yet done, which is a different one every time
 requestAnimationFrame(frame);
 </script>
-<script type="module">import { attach } from '/kill-your-darlings/corner-script.js'; attach(document.querySelector('[data-sl-corner]'));</script>
+<script type="module">import { attach } from '/scalewars/corner-script.js'; attach(document.querySelector('[data-sl-corner]'));</script>
 </body>
 </html>

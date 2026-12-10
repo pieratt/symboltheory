@@ -1,10 +1,10 @@
 """
-Puts the site's menu into Kill Your Darlings, which is one plain page and not part of the app.
+Puts the site's menu into Scalewars, which is one plain page and not part of the app.
 
   python3 -I tools/game-corner.py
 
 It rewrites the corner in the game's template and in the page already built from it
-("claude test/_sketch-grid-kit/tpl/kyd.html", "claude test/kill-your-darlings/index.html"),
+("claude test/_sketch-grid-kit/tpl/kyd.html", "claude test/scalewars/index.html"),
 between the two marks it leaves there. The rows are read from site/pages.ts, so the list is
 kept in one place; run this again, then tools/sync-game.sh, whenever that list changes.
 
@@ -18,8 +18,8 @@ import html, os, re, sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(HERE, '..', 'claude test')
-FILES = [os.path.join(GAME, '_sketch-grid-kit', 'tpl', 'kyd.html'), os.path.join(GAME, 'kill-your-darlings', 'index.html')]
-ME = 'kill-your-darlings'
+FILES = [os.path.join(GAME, '_sketch-grid-kit', 'tpl', 'kyd.html'), os.path.join(GAME, 'scalewars', 'index.html')]
+ME = 'scalewars'
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 STATES = {'open': 'Open', 'sponsor': 'Sponsor', 'spring': 'Spring', 'draft': 'Draft'}
 esc = lambda s: html.escape(s, quote=True)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kill Your Darlings</title>
+<title>Scalewars</title>
 <style>
 :root { --bg: #060606; --fg: #f2f1ec; --dim: rgba(242, 241, 236, .55); --line: rgba(242, 241, 236, .18); --accent: #0fd4c4; --hot: #ff3b1f;
   --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color-scheme: dark; }
@@ -98,7 +98,7 @@ kbd { font-family: var(--mono); font-size: 10px; border: 1px solid var(--line); 
   </div>
 </div>
 
-<script src="/kill-your-darlings/darlings.js?v=1796019593"></script>
+<script src="/scalewars/darlings.js?v=1796019593"></script>
 <script>
 const KYD = window.KYD, $ = id => document.getElementById(id);
 const cv = $('c'), g = cv.getContext('2d'), probe = document.createElement('canvas').getContext('2d');
@@ -161,7 +161,7 @@ function loadPack(key) {
     if (waiting[key]) { waiting[key].push([res, rej]); return; }
     waiting[key] = [[res, rej]];
     const ask = left => {                              // a busy local server can drop a request: ask again, twice at most
-      const s = document.createElement('script'); s.src = '/kill-your-darlings/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
+      const s = document.createElement('script'); s.src = '/scalewars/packs/' + key + '.js' + (KYD.v ? '?v=' + KYD.v + (left < 2 ? '.' + left : '') : '');
       s.onerror = () => {
         s.remove();
         if (left > 0) return setTimeout(() => ask(left - 1), 400);
@@ -448,7 +448,7 @@ function hud() {
   hudDirty = false;
   if (!run || !C || !L) return;
   const lv = run.mode === 'career' ? `level ${run.li + 1} of ${run.levels.length} · ` : '';
-  $('h-tl').innerHTML = `<b>Kill your darlings</b><br>${lv}${esc(C.title)}${C.when ? ' · ' + esc(C.when) : ''}<br>` +
+  $('h-tl').innerHTML = `<b>Scalewars</b><br>${lv}${esc(C.title)}${C.when ? ' · ' + esc(C.when) : ''}<br>` +
     (L.phase === 'boss' ? 'the runner-up' : L.phase === 'clear' ? 'cleared' : `wave ${L.wave} · ${Math.max(0, L.marks.length - L.qi)} waiting`);
   $('h-tr').innerHTML = `<div class="n">${fmt(run.score)}</div>best ${fmt(Math.max(hi, run.score))} · ${fmt(run.killed)} killed`;
   $('h-bl').innerHTML = `revisions <i>${'▲ '.repeat(Math.max(0, run.lives))}</i><br>select all <i>${'■ '.repeat(run.bombs)}</i>${run.bombs ? '' : '<span style="opacity:.5">none</span>'}`;

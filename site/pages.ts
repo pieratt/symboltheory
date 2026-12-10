@@ -85,10 +85,10 @@ export const PIECES = [
   { id: "raised-by-logos", title: "Raised by Logos", state: "draft" },
   { id: "dangerous-symbols", title: "Dangerous Symbols", state: "draft" },
   {
-    id: "kill-your-darlings",
-    title: "Kill Your Darlings",
+    id: "scalewars",
+    title: "Scalewars",
     state: "open",
-    href: "/kill-your-darlings",
+    href: "/scalewars",
     date: "2026-12-05",
     line: "A shooter made of the logos that did not make it.",
     text: [
@@ -177,10 +177,10 @@ export const SKETCHES: Record<string, Sketch[]> = {
     { date: "2026-12-07", note: "Map v2, one cube, opened", id: "map-v2", raw: "/sketches/map-v2" },
     { date: "2026-12-07", note: "The shoe", id: "shoe", raw: "/sketches/symbolic-value-v2" },
   ],
-  "kill-your-darlings": [
-    { date: "2026-12-03", note: "v1", id: "v1", raw: "/sketches/kill-your-darlings/v1.html" },
-    { date: "2026-12-04", note: "v2", id: "v2", raw: "/sketches/kill-your-darlings/v2.html" },
-    { date: "2026-12-04", note: "v3", id: "v3", raw: "/sketches/kill-your-darlings/v3.html" },
+  "scalewars": [
+    { date: "2026-12-03", note: "v1", id: "v1", raw: "/sketches/scalewars/v1.html" },
+    { date: "2026-12-04", note: "v2", id: "v2", raw: "/sketches/scalewars/v2.html" },
+    { date: "2026-12-04", note: "v3", id: "v3", raw: "/sketches/scalewars/v3.html" },
   ],
   brandmaker: [
     { date: "2026-12-05", note: "v1", id: "v1", raw: "/sketches/brandmaker-v1" },
@@ -210,7 +210,7 @@ export function sketchHref(pieceId: string, sketch: Sketch) {
 /** The site's own notes, newest first. Each line is one entry, for tools/game-corner.py. */
 export const SITE_LOG: { date: string; text: string }[] = [
   { date: "2026-12-05", text: "New nav. Rows open in place." },
-  { date: "2026-12-04", text: "Symbolic Value, The Nature of Symbols, Kill Your Darlings and Map under one roof." },
+  { date: "2026-12-04", text: "Symbolic Value, The Nature of Symbols, Scalewars and Map under one roof." },
   { date: "2026-12-03", text: "Symbolic Value revised." },
 ];
 

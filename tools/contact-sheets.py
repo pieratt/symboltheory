@@ -15,8 +15,8 @@ import datetime, html, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, 'public', 'sketch-review')
 ROOT = os.path.expanduser('~/.claude/projects')
-PIECES = ['economics', 'natural-symbols', 'map', 'kill-your-darlings']
-NAMES = {'economics': 'Symbolic Value', 'natural-symbols': 'The Nature of Symbols', 'map': 'Map', 'kill-your-darlings': 'Kill Your Darlings'}
+PIECES = ['economics', 'natural-symbols', 'map', 'scalewars']
+NAMES = {'economics': 'Symbolic Value', 'natural-symbols': 'The Nature of Symbols', 'map': 'Map', 'scalewars': 'Scalewars'}
 
 URL = re.compile(r'https?://localhost:\d+[^\s"\'\\)\]]*')
 IMG = re.compile(r'[\w/.-]*/tool-results/(mcp-[\w.-]+\.(?:jpg|png))')
@@ -25,7 +25,7 @@ MS = re.compile(r'-(\d{13})-')
 
 def classify(u):
     u = u.lower()
-    if 'darlings' in u: return 'kill-your-darlings'
+    if 'darlings' in u: return 'scalewars'
     if 'natural' in u: return 'natural-symbols'
     if '/map' in u: return 'map'
     if 'symboliclogic' in u or 'economics' in u or 'symbolic-value' in u: return 'economics'

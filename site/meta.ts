@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const SITE_NAME = "Symboltheory";
-export const SITE_URL = "https://symboltheory.com";
+export const SITE_URL = "https://thisisasymbol.com";
 export const SITE_LINE = "Research and identity practice of Ben Pieratt";
 
 /**
