@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { pageMeta } from "../../site/meta";
 import Corner from "../../site/Corner";
-import ThisIsASymbol from "../../thisisasymbol/v12/ThisIsASymbol";
+import ThisIsASymbol from "../../thisisasymbol/v16/ThisIsASymbol";
 
 export const metadata: Metadata = pageMeta({
   title: "This is a Symbol",
@@ -14,7 +14,7 @@ export default function ThisIsASymbolPage() {
   return (
     <div className="tias-page">
       <Corner page="this-is-a-symbol" />
-      <ThisIsASymbol way="turn" />
+      <ThisIsASymbol way="box" />
     </div>
   );
 }

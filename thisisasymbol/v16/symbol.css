@@ -1,0 +1,28 @@
+/*
+ * This is a Symbol. The page is white and has only the phrase on it, which
+ * the canvas draws. The site's corner lies over the top left as it does
+ * everywhere, and nothing here is placed by it.
+ */
+.tias {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #ffffff;
+  cursor: zoom-in;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* With Shift or Option held, a press goes out. */
+.tias[data-out] {
+  cursor: zoom-out;
+}
+
+.tias canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
