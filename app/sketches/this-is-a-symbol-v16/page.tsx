@@ -10,9 +10,8 @@ export const metadata: Metadata = {
  * /sketches/this-is-a-symbol/v16 frames this page and lays the site's corner
  * over it.
  *
- * It draws thisisasymbol/v16, which the page at /this-is-a-symbol also draws
- * for as long as v16 is the current draft. The next draft is a copy of that
- * folder (thisisasymbol/v17), so that this one stays as it stood.
+ * It draws thisisasymbol/v16, kept as it stood: the box ruled, the rule
+ * opening where the label comes over it, and no rest the page falls into.
  */
 export default function ThisIsASymbolV16() {
   return <ThisIsASymbol way="box" />;
