@@ -1,18 +1,21 @@
 """
-Puts the site's menu into Scalewars, which is one plain page and not part of the app.
+Used to put the site's menu into Scalewars, which is one plain page and not part of the app.
+Since 10 December 2026 the site has no menu (site/Corner.tsx, SHOWN), so this now takes it
+OUT of the game: set MENU to True to put it back.
 
   python3 -I tools/game-corner.py
 
 It rewrites the corner in the game's template and in the page already built from it
 ("claude test/_sketch-grid-kit/tpl/kyd.html", "claude test/scalewars/index.html"),
-between the two marks it leaves there. The rows are read from site/pages.ts, so the list is
-kept in one place; run this again, then tools/sync-game.sh, whenever that list changes.
+between the two marks it leaves there, then run tools/sync-game.sh. With MENU off, what
+is left between the marks is the game's own block alone (the <!-- own --> block, .kyd-own),
+and the two lines of the page that reached for the menu are taken out with it.
 
-The markup must say what site/Corner.tsx says: one white menu of rows under the black
-pill, the open pieces newest first, each a condensed row that expands in place only by
-its own Read more (data-x, site/corner-script.js, one at a time, never kept), a reader
-dialog, and the game's own sections (the <!-- own --> block, which this reuses) in a
-second card, .kyd-own.
+With MENU on, the markup must say what site/Corner.tsx says: one white menu of rows under
+the black pill, the open pieces newest first, each a condensed row that expands in place
+only by its own Read more (data-x, site/corner-script.js, one at a time, never kept), a
+reader dialog, and the game's own sections in a second card, .kyd-own. The rows are read
+from site/pages.ts, so the list is kept in one place.
 """
 import html, os, re, sys
 
@@ -20,6 +23,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.path.join(HERE, '..', 'claude test')
 FILES = [os.path.join(GAME, '_sketch-grid-kit', 'tpl', 'kyd.html'), os.path.join(GAME, 'scalewars', 'index.html')]
 ME = 'scalewars'
+MENU = False
 MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 STATES = {'open': 'Open', 'sponsor': 'Sponsor', 'spring': 'Spring', 'draft': 'Draft'}
 esc = lambda s: html.escape(s, quote=True)
@@ -136,6 +140,13 @@ def row(p):
 def corner(own_block):
     own = re.search(r'<!-- own -->(.*?)<!-- /own -->', own_block, re.S)
     own = own_block if own else '<!-- own -->\n%s\n<!-- /own -->' % own_block
+    if not MENU:
+        return '''<!-- corner: made by symboltheory/tools/game-corner.py; the site's menu is off, so only the game's own block is here -->
+<div class="kyd-own" id="kyd-own">
+  <p class="sl-h"><span id="p-date"></span></p>
+  %s
+</div>
+<!-- /corner -->''' % own
     # The live pieces, then the NEXT: shelf: the rest, gray and still.
     def next_row(p):
         return ('        <li class="sl-row" data-row="%s" data-prog="">\n'
@@ -224,6 +235,9 @@ for path in FILES:
     if '<!-- /corner -->' in s:  # run before: only the markup is made again
         own = re.search(r'<!-- own -->(.*?)<!-- /own -->', s, re.S).group(0)
         s = re.sub(r'<!-- corner: made by.*?<!-- /corner -->', lambda m: corner(own), s, flags=re.S)
+        if not MENU:
+            s = re.sub(r"<script type=\"module\">import \{ attach \} from '\./corner-script\.js'; attach\(document\.querySelector\('\[data-sl-corner\]'\)\);</script>\n", '', s)
+            s = s.replace("  headR = $('head').getBoundingClientRect().right; retally();", "  retally();")
         open(path, 'w').write(s)
         print('again', path)
         continue

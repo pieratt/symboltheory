@@ -24,7 +24,7 @@ export const PIECES = [
     id: "this-is-a-symbol",
     title: "This is a Symbol",
     state: "open",
-    href: "/this-is-a-symbol",
+    href: "/",
     date: "2026-12-07",
     line: "This is a symbol.",
     text: [
@@ -36,7 +36,7 @@ export const PIECES = [
     id: "economics",
     title: "Symbolic Value",
     state: "open",
-    href: "/",
+    href: "/symbolic-value",
     date: "2026-12-07",
     line: "The economics of symbols.",
     text: [

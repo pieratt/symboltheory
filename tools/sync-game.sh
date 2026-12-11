@@ -22,5 +22,5 @@ sed -e 's|<script src="darlings.js|<script src="/scalewars/darlings.js|' \
 grep -q '/scalewars/darlings.js' "$to/index.html"
 grep -q "/scalewars/packs/" "$to/index.html"
 grep -q '/scalewars/corner.css' "$to/index.html"
-grep -q "/scalewars/corner-script.js" "$to/index.html"
+# The site's menu is off (tools/game-corner.py, MENU), so the page no longer asks for the corner's script.
 echo "Scalewars is in $to"

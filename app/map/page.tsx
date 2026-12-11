@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** The map is the front of Symbolic Value now. */
+/** The map is the figure of Symbolic Value. */
 export default function MapPage() {
-  redirect("/");
+  redirect("/symbolic-value");
 }

@@ -5,6 +5,14 @@ import "./corner.css";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/**
+ * Off since 10 December 2026, at Ben's asking: the menu is drawn on no page
+ * and over no draft. Every page and the draft viewer still mount this, so
+ * this one word takes it away everywhere, and would bring it back. The
+ * sheet is still read, because the pages' own ground rules live in it.
+ */
+const SHOWN: boolean = false;
+
 /** The dress: "" for the glass look (Ben's pick), or "block" (mono caps, flat, square). */
 const SKIN = "";
 
@@ -208,7 +216,9 @@ export default function Corner({
   name?: string;
   sections?: unknown;
 }) {
-  const newest = (a: Piece, b: Piece) => ((a.date ?? "") < (b.date ?? "") ? 1 : (a.date ?? "") > (b.date ?? "") ? -1 : 0);
+  if (!SHOWN) return null;
+
+  const newest =(a: Piece, b: Piece) => ((a.date ?? "") < (b.date ?? "") ? 1 : (a.date ?? "") > (b.date ?? "") ? -1 : 0);
   const lives = PIECES.filter((p) => p.state === "open").slice().sort(newest);
   const making = PIECES.filter((p) => p.state !== "open");
   const shown = [...lives, ...making];
