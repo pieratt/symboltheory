@@ -4207,7 +4207,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       tethers.push({
         head,
         body,
-        long: Math.max(130, Math.min(0.46 * tall, THREAD * man)),
+        long: Math.max(130, THREAD * man),
         round,
         stands: (whole?.high ?? 0.66) * across,
         hv: { x: 0, y: 0 },
@@ -4215,6 +4215,25 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         a: Math.random() * 7,
         b: Math.random() * 7,
       });
+    };
+    /**
+     * Where a thread is tied, on the page: under the head, at the foot of it as he stood, and at the top of the body,
+     * the point his neck came to. Both are on the line each is round about, so they are found by how it is turned, and
+     * are where they should be however it lies (13 December 2026: "the string should be anchored to the point of the
+     * neck at the apex").
+     */
+    const knots = (t: Tether) => {
+      const ho = see(t.head, 0, 0, t.head.height / 2);
+      const bo = see(t.body, 0, 0, t.body.height / 2);
+      const hup = uprightOf(t.head.X, t.head.Z)[1];
+      const bup = uprightOf(t.body.X, t.body.Z)[1];
+      return {
+        head: [ho[0] - (hup[0] * t.round) / 2, ho[1] - (hup[1] * t.round) / 2],
+        body: [bo[0] + (bup[0] * t.stands) / 2, bo[1] + (bup[1] * t.stands) / 2],
+        /* Whether each is on the side of it that is seen: if not, the thread goes round behind to it. */
+        headSeen: hup[2] < -0.05,
+        bodySeen: bup[2] > 0.05,
+      };
     };
     const tug = (dt: number) => {
       tethers = tethers.filter((t) => figures.includes(t.head) && figures.includes(t.body) && !t.head.single && !t.body.single);
@@ -4294,9 +4313,16 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           hv.x = 0;
           hv.y = 0;
         }
-        /* The thread: from under the head to the top of the body, and no longer than it is. Whichever of them is free gives way; and of the two, the head. */
-        const dx = hx + hox - (bx + box);
-        const dy = hy + hoy - t.round / 2 - (by + boy + t.stands / 2);
+        /*
+         * The thread is long enough for the head to get to the top of the window with the body at the foot of it, and a
+         * little over, so that nothing pulls it down on its way up (13 December 2026: "long enough to reach the top
+         * without the weights pulling them down first").
+         */
+        t.long = Math.max(130, 1.04 * (tall / 2 - 6 - t.round - (dockTop + 6 + t.stands)));
+        /* From under the head to the top of the body, and no longer than it is. Whichever of them is free gives way; and of the two, the head. */
+        const tied = knots(t);
+        const dx = tied.head[0] - head.mid[0] + hx - (tied.body[0] - body.mid[0] + bx);
+        const dy = tied.head[1] - head.mid[1] + hy - (tied.body[1] - body.mid[1] + by);
         const far = Math.hypot(dx, dy);
         if (far > t.long && far > 1e-6 && (hf || bf)) {
           const nx = dx / far;
@@ -5648,26 +5674,25 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         }
       }
       btx.globalAlpha = 1;
-      if (tethers.length) {
-        /* The thread between a balloon and its anchor: taut it is straight, and loose it hangs. */
-        btx.lineWidth = 1.15;
-        btx.globalAlpha = 0.85;
-        for (const t of tethers) {
-          const ho = see(t.head, 0, 0, t.head.height / 2);
-          const bo = see(t.body, 0, 0, t.body.height / 2);
-          const ax = width / 2 + ho[0];
-          const ay = tall / 2 - (ho[1] - t.round * 0.46);
-          const bx = width / 2 + bo[0];
-          const by = tall / 2 - (bo[1] + t.stands * 0.42);
-          const far = Math.hypot(bx - ax, by - ay);
-          const hang = 0.45 * Math.sqrt(Math.max(0, t.long * t.long - far * far));
-          btx.beginPath();
-          btx.moveTo(ax, ay);
-          btx.quadraticCurveTo((ax + bx) / 2 + 0.12 * hang * Math.sin(clock / 1700 + t.a), (ay + by) / 2 + hang, bx, by);
-          btx.stroke();
-        }
-        btx.globalAlpha = 1;
-      }
+      /* The thread between a balloon and its anchor, a dashed line: taut it is straight, and loose it hangs. */
+      const thread = (t: Tether, tied: ReturnType<typeof knots>, on: CanvasRenderingContext2D) => {
+        const ax = width / 2 + tied.head[0];
+        const ay = tall / 2 - tied.head[1];
+        const bx = width / 2 + tied.body[0];
+        const by = tall / 2 - tied.body[1];
+        const far = Math.hypot(bx - ax, by - ay);
+        const hang = Math.min(0.45 * Math.sqrt(Math.max(0, t.long * t.long - far * far)), Math.max(0, tall - 8 - Math.max(ay, by)));
+        on.lineWidth = 1.3;
+        on.strokeStyle = INK;
+        on.setLineDash([6, 5]);
+        on.beginPath();
+        on.moveTo(ax, ay);
+        on.quadraticCurveTo((ax + bx) / 2 + 0.12 * hang * Math.sin(clock / 1700 + t.a), (ay + by) / 2 + hang, bx, by);
+        on.stroke();
+        on.setLineDash([]);
+      };
+      /* It is under them both. */
+      for (const t of tethers) thread(t, knots(t), btx);
       if (sunlit > 0.01) {
         /* The light of a sun that is awake, on the page round it. */
         const cx = width / 2 + sunAt.x;
@@ -5751,6 +5776,22 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       }
 
       ctx.clearRect(0, 0, width, tall);
+      for (const t of tethers) {
+        /* Where a thread is tied on a side of one of them that is seen, that end of it is drawn over that one as well, as far as its edge. */
+        const tied = knots(t);
+        const upon = (seen: boolean, s: Figure, r: number) => {
+          if (!seen) return;
+          const o = see(s, 0, 0, s.height / 2);
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(width / 2 + o[0], tall / 2 - o[1], r, 0, Math.PI * 2);
+          ctx.clip();
+          thread(t, tied, ctx);
+          ctx.restore();
+        };
+        upon(tied.headSeen, t.head, t.round / 2);
+        upon(tied.bodySeen, t.body, 0.62 * Math.max(t.stands, spanOf(t.body) * scaleOf(t.body.parts[0].m)));
+      }
       /* Over everything: the smoke going up, each breath of it wider and fainter and further off its line as it goes. */
       if (smoke.length) {
         smoke = smoke.filter((puff) => {

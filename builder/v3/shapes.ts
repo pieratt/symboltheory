@@ -348,7 +348,7 @@ export const SKETCHES: Sketch[] = [
     layers: [
       { fill: "#6b6bc7", d: "M 52 47 L 98 10 L 86 56 Z M 48 47 L 2 10 L 14 56 Z" },
       { fill: "#6d6e71", d: "M 52 53 L 84 61 L 66 93 Z M 48 53 L 16 61 L 34 93 Z" },
-      { fill: INK, d: "M 50 24 L 53 50 L 50 82 L 47 50 Z" },
+      /* It had a body down the middle, and has none now (13 December 2026: "lose the center shape, just the wings"). */
     ],
     pull: { kind: "wings", tall: 0.4 },
   },
