@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { pageMeta } from "../site/meta";
 import Corner from "../site/Corner";
-import ThisIsASymbol from "../thisisasymbol/v23/ThisIsASymbol";
+import ThisIsASymbol from "../thisisasymbol/v24/ThisIsASymbol";
 
 export const metadata: Metadata = pageMeta({
   title: "This is a Symbol",

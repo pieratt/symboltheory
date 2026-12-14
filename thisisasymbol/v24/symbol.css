@@ -1,0 +1,81 @@
+/*
+ * This is a Symbol. The page is white and has only the phrase on it, which
+ * the canvas draws. The site's corner lies over the top left as it does
+ * everywhere, and nothing here is placed by it.
+ */
+.tias {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #ffffff;
+  cursor: zoom-in;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* With Shift or Option held, a press goes out. */
+.tias[data-out] {
+  cursor: zoom-out;
+}
+
+.tias canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The chat bubble: a sent message as a phone shows one, flat blue with white
+ * words. Bubble.tsx moves it, and sends its tail round its edge; the bubble
+ * and its words stay level. It is not shown until it has been put in its
+ * place.
+ */
+.tias-bubble {
+  --blue: #0a84ff;
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+}
+
+.tias-bubble[data-held] {
+  cursor: grabbing;
+}
+
+.tias-bubble-body {
+  position: relative;
+  box-sizing: border-box;
+  margin: 0;
+  width: max-content;
+  max-width: 262px;
+  padding: 7px 13px 8px;
+  border-radius: 18px;
+  background: var(--blue);
+  color: #fff;
+  font: 400 17px/22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: -0.024em;
+}
+
+.tias-bubble-tail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  transform-origin: 0 0;
+  fill: var(--blue);
+  will-change: transform;
+}
+
+@media (max-width: 600px) {
+  .tias-bubble-body {
+    max-width: 236px;
+    font-size: 16px;
+    line-height: 21px;
+  }
+}
