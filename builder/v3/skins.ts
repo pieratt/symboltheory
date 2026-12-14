@@ -16,6 +16,9 @@ import * as THREE from "three";
 /** The clock every skin that moves reads. */
 export const TIME = { value: 0 };
 
+/** Where a sun that is awake is, in the room, and how strong its light is: none when there is no such sun. Every skin reads it. */
+export const SUN = { value: new THREE.Vector4(0, 0, 0, 0) };
+
 type Look = {
   /** How far an end face's normal leans out toward its edges. */
   pillow: number;
@@ -35,6 +38,14 @@ type Look = {
   chalk?: number;
   /** How far a colour in it is just that colour, whatever the light. */
   flat?: number;
+  /** How much it is like oil on water: black, with the colours coming up in it where it turns away from the eye. */
+  slick?: number;
+  /**
+   * How bright a ball of it is one of the sweets: each a run of colours out from a bright place on it, after Ben's orbs for Zora, and no
+   * two next to each other the same. It is a ball's own colour, so every effect that keeps a sketch's own colours has it (13 December
+   * 2026: "the candy has an innate color and its messing with some of the more interesting effects": the balls were one red in each).
+   */
+  sweet?: number;
 };
 
 function dress<T extends THREE.Material>(material: T, look: Look): T {
@@ -47,7 +58,12 @@ function dress<T extends THREE.Material>(material: T, look: Look): T {
   const violet = look.violet ?? 0;
   const chalk = look.chalk ?? 0;
   const flat = look.flat ?? 0;
+  const slick = look.slick ?? 0;
+  const sweet = look.sweet ?? 0;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSlick = { value: slick };
+    shader.uniforms.uSweet = { value: sweet };
+    shader.uniforms.uSun = SUN;
     shader.uniforms.uGrain = { value: grain };
     shader.uniforms.uGrainTone = { value: new THREE.Vector2(kept, violet) };
     shader.uniforms.uSolid = { value: solid };
@@ -61,7 +77,7 @@ function dress<T extends THREE.Material>(material: T, look: Look): T {
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute vec3 pillow;\nuniform float uPillow;\nvarying vec3 vSbAt;\nvarying vec3 vSbN;\nvarying vec2 vSbOut;\nvarying float vSbUnder;",
+        "#include <common>\nattribute vec3 pillow;\nattribute vec4 mark;\nuniform float uPillow;\nvarying vec4 vSbMark;\nvarying vec3 vSbAt;\nvarying vec3 vSbN;\nvarying vec2 vSbOut;\nvarying float vSbUnder;\nvarying vec3 vSbRoom;\nvarying vec3 vSbFacing;",
       )
       .replace(
         "#include <beginnormal_vertex>",
@@ -69,7 +85,7 @@ function dress<T extends THREE.Material>(material: T, look: Look): T {
       )
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvSbAt = position;\nvSbN = normal;\nvSbOut = ( modelViewMatrix * vec4( normal.xy, 0.0, 0.0 ) ).xy;\nvSbUnder = ( modelMatrix * vec4( position, 1.0 ) ).z;",
+        "#include <begin_vertex>\nvSbAt = position;\nvSbMark = mark;\nvSbN = normal;\nvSbOut = ( modelViewMatrix * vec4( normal.xy, 0.0, 0.0 ) ).xy;\nvSbRoom = ( modelMatrix * vec4( position, 1.0 ) ).xyz;\nvSbUnder = vSbRoom.z;\nvSbFacing = normalize( mat3( modelMatrix ) * objectNormal );",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -84,10 +100,16 @@ uniform float uChalk;
 uniform float uFlat;
 uniform float uGrain;
 uniform vec2 uGrainTone;
+uniform float uSlick;
+uniform float uSweet;
+uniform vec4 uSun;
+varying vec4 vSbMark;
 varying vec3 vSbAt;
 varying vec3 vSbN;
 varying vec2 vSbOut;
 varying float vSbUnder;
+varying vec3 vSbRoom;
+varying vec3 vSbFacing;
 vec3 sbSpectrum( float t ) {
 	return 0.5 + 0.5 * cos( 6.2831853 * ( t + vec3( 0.0, 0.33, 0.67 ) ) );
 }
@@ -95,6 +117,21 @@ float sbHash( vec2 p ) {
 	vec3 q = fract( vec3( p.xyx ) * 0.1031 );
 	q += dot( q, q.yzx + 33.33 );
 	return fract( ( q.x + q.y ) * q.z );
+}
+vec3 sbRamp( vec3 a, vec3 b, vec3 c, vec3 d, vec3 e, float t ) {
+	vec3 o = mix( a, b, clamp( t / 0.23, 0.0, 1.0 ) );
+	o = mix( o, c, clamp( ( t - 0.23 ) / 0.27, 0.0, 1.0 ) );
+	o = mix( o, d, clamp( ( t - 0.5 ) / 0.26, 0.0, 1.0 ) );
+	return mix( o, e, clamp( ( t - 0.76 ) / 0.24, 0.0, 1.0 ) );
+}
+/* The sweets. The first two are the orbs as Ben drew them for Zora; the rest are made the same way. */
+vec3 sbSweet( float which, float t ) {
+	if ( which < 0.5 ) return sbRamp( vec3( 0.275, 0.8, 1.0 ), vec3( 0.482, 0.553, 1.0 ), vec3( 0.675, 0.325, 1.0 ), vec3( 0.722, 0.529, 0.749 ), vec3( 0.722, 0.961, 0.337 ), t );
+	if ( which < 1.5 ) return sbRamp( vec3( 1.0, 0.86, 0.9 ), vec3( 1.0, 0.4, 0.6 ), vec3( 1.0, 0.12, 0.3 ), vec3( 0.86, 0.1, 0.36 ), vec3( 1.0, 0.62, 0.0 ), t );
+	if ( which < 2.5 ) return sbRamp( vec3( 0.341, 1.0, 0.478 ), vec3( 0.635, 0.965, 0.318 ), vec3( 0.933, 0.933, 0.161 ), vec3( 0.925, 0.753, 0.22 ), vec3( 0.663, 0.075, 0.867 ), t );
+	if ( which < 3.5 ) return sbRamp( vec3( 1.0, 1.0, 1.0 ), vec3( 1.0, 0.89, 0.945 ), vec3( 1.0, 0.56, 0.78 ), vec3( 1.0, 0.24, 0.6 ), vec3( 0.16, 0.12, 0.2 ), t );
+	if ( which < 4.5 ) return sbRamp( vec3( 1.0, 0.98, 0.86 ), vec3( 1.0, 0.91, 0.29 ), vec3( 1.0, 0.72, 0.0 ), vec3( 1.0, 0.45, 0.0 ), vec3( 1.0, 0.18, 0.63 ), t );
+	return sbRamp( vec3( 0.95, 0.85, 1.0 ), vec3( 0.78, 0.49, 1.0 ), vec3( 0.48, 0.17, 1.0 ), vec3( 0.23, 0.05, 0.64 ), vec3( 0.0, 0.83, 1.0 ), t );
 }
 vec3 sbRun( float t ) {
 	vec3 c = mix( vec3( 0.88, 0.15, 0.06 ), vec3( 1.0, 0.44, 0.07 ), smoothstep( 0.0, 0.26, t ) );
@@ -108,6 +145,12 @@ vec3 sbRun( float t ) {
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
+if ( uSweet > 0.0 && vSbMark.w > 0.5 && dot( vSbMark.xyz, vSbMark.xyz ) > 0.2 ) {
+	/* A ball that is a sweet: its colours run out from a bright place up and to the right on it, to its far edge. */
+	vec3 sbBall = normalize( vSbMark.xyz );
+	float sbOut = clamp( length( sbBall.xy - vec2( 0.55, 0.49 ) ) / 1.74, 0.0, 1.0 );
+	diffuseColor.rgb = uSweet * pow( sbSweet( floor( mod( vSbMark.w - 0.5, 6.0 ) ), sbOut ), vec3( 2.2 ) );
+}
 if ( uRainbow > 0.0 ) {
 	vec3 sbN = normalize( vNormal );
 	float sbT = dot( sbN, vec3( 0.62, 0.74, 0.25 ) ) * uBands + vSbAt.x * 0.5 + vSbAt.y * 0.8 + vSbAt.z * 0.35 + uTime * 0.05;
@@ -161,11 +204,30 @@ if ( uChalk > 0.0 ) {
 	sbTone = mix( sbTone, 0.986, smoothstep( 0.92, 1.0, sbOff ) );
 	gl_FragColor.rgb = diffuseColor.rgb * sbTone;
 }
+if ( uSlick > 0.0 ) {
+	/* Oil on black. Square to the eye it is a black mirror; where it turns away the colours come up in it, and they run round with the turn of the face. */
+	vec3 sbV = normalize( vNormal );
+	float sbGlance = 1.0 - abs( sbV.z );
+	float sbBand = smoothstep( 0.16, 0.6, sbGlance ) * ( 1.0 - 0.5 * smoothstep( 0.84, 1.0, sbGlance ) );
+	vec3 sbOil = sbSpectrum( sbGlance * 1.3 + 0.17 * atan( sbV.y, sbV.x ) + 0.55 * ( vSbAt.x + vSbAt.y ) + uTime * 0.02 );
+	/* And whatever light it gives back comes back in the colours of the film, which change across it. */
+	float sbLum = dot( gl_FragColor.rgb, vec3( 0.3, 0.59, 0.11 ) );
+	vec3 sbFilm = sbSpectrum( 1.5 * ( vSbAt.x - vSbAt.y ) + 0.5 * vSbAt.z + 1.6 * sbGlance + uTime * 0.015 );
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, sbLum * ( 0.3 + 1.6 * sbFilm * sbFilm ), 0.85 * uSlick * smoothstep( 0.02, 0.3, sbLum ) );
+	gl_FragColor.rgb += uSlick * sbBand * sbOil * sbOil * 0.4;
+}
+if ( uSun.w > 0.0 && ( uGrain > 0.0 || uFlat > 0.0 || uChalk > 0.0 ) ) {
+	/* What is painted and not lit takes the sun's light all the same: warm, on whatever of it faces the sun, and less the further off. */
+	vec3 sbTo = uSun.xyz - vSbRoom;
+	float sbFar = length( sbTo );
+	float sbOn = max( dot( normalize( vSbFacing ), sbTo / max( sbFar, 0.001 ) ), 0.0 );
+	gl_FragColor.rgb += uSun.w * vec3( 1.0, 0.72, 0.36 ) * sbOn * ( 0.08 + 0.92 * max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ) ) / ( 1.0 + sbFar * sbFar / 90000.0 );
+}
 /* What has gone a long way down under the page is darker the further down it is: a wall that has sunk through its own ground. */
 gl_FragColor.rgb *= exp( min( vSbUnder + 30.0, 0.0 ) / 240.0 );`,
       );
   };
-  material.customProgramCacheKey = () => `symbolbuilder|${look.pillow}|${rainbow}|${bands}|${pale}|${solid}|${grain}|${kept}|${violet}|${chalk}|${flat}`;
+  material.customProgramCacheKey = () => `symbolbuilder|${look.pillow}|${rainbow}|${bands}|${pale}|${solid}|${grain}|${kept}|${violet}|${chalk}|${flat}|${slick}|${sweet}`;
   return material;
 }
 
@@ -200,7 +262,17 @@ export function makeSkins(): Skin[] {
       material: cached(
         (slot) =>
           slot === 0
-            ? metal(0x121317, 0.1, { pillow: 0.32, solid: 0.3 })
+            ? /* Black, and shinier than a black has any right to be: a dark mirror under a coat of something clear, with oil on it, so that what it reflects comes back in colours. */
+              dress(
+                new THREE.MeshPhysicalMaterial({
+                  color: 0x0e0f13,
+                  metalness: 1,
+                  roughness: 0.07,
+                  clearcoat: 0.7,
+                  clearcoatRoughness: 0.03,
+                }),
+                { pillow: 0.34, solid: 0.22, slick: 1 },
+              )
             : slot === 1
               ? metal(0xd8dbe2, 0.08, { pillow: 0.32 })
               : metal(0x6d7078, 0.2, { pillow: 0.32 }),
@@ -265,13 +337,13 @@ export function makeSkins(): Skin[] {
               clearcoatRoughness: 0.04,
               envMapIntensity: 1,
             }),
-            { pillow: 0.26 },
+            { pillow: 0.26, sweet: 1 },
           ),
         true,
       ),
     },
     {
-      /* A candied apple: its colour deep and its own, hardly any of the room in it, and one soft bright spot where the light is. */
+      /* A candied apple: its colour deep and its own, hardly any of the room in it, and one soft bright spot where the light is. A ball in it is one of a bag of sweets, every one different. */
       id: "candy",
       name: "Candy",
       material: cached(
@@ -289,7 +361,7 @@ export function makeSkins(): Skin[] {
               envMapIntensity: 0.02,
             }),
             /* Not pillowed: flat, the parts of a symbol are all one colour. */
-            { pillow: 0 },
+            { pillow: 0, sweet: 0.8 },
           ),
         true,
       ),
@@ -308,7 +380,7 @@ export function makeSkins(): Skin[] {
               clearcoatRoughness: 0.35,
               envMapIntensity: 0.45,
             }),
-            { pillow: 0.2 },
+            { pillow: 0.2, sweet: 1 },
           ),
         true,
       ),
@@ -356,7 +428,7 @@ export function makeSkins(): Skin[] {
       name: "Chalk",
       material: cached(
         (_slot, colour) =>
-          dress(new THREE.MeshStandardMaterial({ color: colour, metalness: 0, roughness: 1, envMapIntensity: 0.3 }), { pillow: 0, chalk: 1 }),
+          dress(new THREE.MeshStandardMaterial({ color: colour, metalness: 0, roughness: 1, envMapIntensity: 0.3 }), { pillow: 0, chalk: 1, sweet: 1 }),
         true,
       ),
     },
@@ -370,6 +442,7 @@ export function makeSkins(): Skin[] {
             /* Nearly every shape is one black. Flat, it is that black; with depth, what faces away from the viewer is a grey. */
             solid: 0.2,
             flat: 1,
+            sweet: 1,
           }),
         true,
       ),

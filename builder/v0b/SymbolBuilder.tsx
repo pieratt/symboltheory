@@ -176,7 +176,7 @@ type Point = { x: number; y: number };
 type Vec = [number, number, number];
 type Dot = "a" | "b" | "c";
 type Hold = "a" | "b" | "c" | "turn" | "move" | "grab" | "gap";
-type Act = "effects" | "weight" | "animate" | "merge" | "undo" | "reset";
+type Act = "effects" | "weight" | "animate" | "merge" | "undo" | "reset" | "every";
 
 /**
  * One sketch in a figure. A figure fresh from the dock has one, filling its
@@ -2362,12 +2362,14 @@ export default function SymbolBuilder() {
       /* What Animate would act on, and what that is being. */
       const subject = chosen.filter((f) => !f.single).pop() ?? s;
       const nature = subject && !subject.single && subject.alive ? NATURE_NAMES[natureOf(subject)] : "";
+      /* Animate is only for what has something of its own to do (13 December 2026, below): the picked ones, or else the one in front. */
+      const lively = animated(chosen, s).length > 0;
       const two = (value: number) => (value < 0 ? "-" : "") + String(Math.abs(value)).padStart(2, "0");
       const across = one >= 3 ? two(cells) : "--";
       const deep = one >= 3 ? two(floors) : "--";
       const skin = s && !s.single ? skins[s.parts[0].skin].name : skins[0].name;
       const form = s?.done ?? "";
-      const next = [stage, across, deep, made, skin, s?.weight, form, mergeable, past.length > 0, nature].join("|");
+      const next = [stage, across, deep, made, skin, s?.weight, form, mergeable, past.length > 0, nature, lively].join("|");
       if (next !== shown) {
         shown = next;
         root.dataset.stage = String(stage);
@@ -2383,11 +2385,63 @@ export default function SymbolBuilder() {
         weightButton.setAttribute("aria-pressed", s?.weight ? "true" : "false");
         animateName.textContent = nature || "Off";
         animateButton.setAttribute("aria-pressed", nature ? "true" : "false");
+        animateButton.disabled = !lively;
         formName.textContent = form;
         mergeName.textContent = mergeable > 1 ? String(mergeable) : "Select 2";
         mergeButton.disabled = mergeable < 2;
         undoButton.disabled = past.length === 0;
       }
+    };
+
+    /*
+     * What Animate acts on. Added afterwards, at his asking (13 December 2026: "if the symbol only does the heartbeat
+     * animation, the ANIMATE button should not be selectable. I only want to see the ANIMATE button work on the ones
+     * with custom actions"): a figure whose nature is its own (a saw, a vine, a ship), among the picked ones, or else
+     * the one in front. One that would only breathe is left asleep, and with nothing else to act on the button is off.
+     * One already awake (from before this) can still be put back to sleep.
+     */
+    const animated = (chosen: Figure[], frontmost: Figure | undefined) => {
+      const can = (f: Figure) => !f.single && !f.bloom && spanOf(f) / CELL >= LEAST && (f.alive || natureOf(f) !== "awake");
+      const mine = chosen.filter(can);
+      return mine.length ? mine : frontmost && can(frontmost) ? [frontmost] : [];
+    };
+
+    /*
+     * Every sketch at once, set out as blocks in a grid, as the pictures of this draft show them (13 December 2026:
+     * "add a very small 'show all' to the bottom of the right side buttons that opens all the icons in a grid like we
+     * show in our thumbnails"). It is the layout this file already kept for looking the shapes over (lay, below),
+     * made to stand clear of the dots, the words along the top and the tools, in the effect the figure in front has.
+     * Undo puts back what was there.
+     */
+    const setOut = () => {
+      const frame = canvas.getBoundingClientRect();
+      const edge = (which: string) => root.querySelector<HTMLElement>(which)?.getBoundingClientRect();
+      const tools = edge(".sb-tools");
+      const top = edge(".sb-top");
+      const left = dockEdge + 56;
+      const right = (tools ? tools.left - frame.left : width) - width / 2 - 40;
+      const high = tall / 2 - (top ? top.bottom - frame.top : 0) - 28;
+      const low = -tall / 2 + 36;
+      const w = Math.max(160, right - left);
+      const h = Math.max(160, high - low);
+      const count = shapes.length;
+      const columns = Math.max(1, Math.min(count, Math.round(Math.sqrt((count * w) / h))));
+      const rows = Math.ceil(count / columns);
+      const pitch = Math.min(w / columns, h / rows);
+      /* Each fills a little over half its square, turned as it is: the room between is what makes it a grid. */
+      const cells = Math.max(LEAST, Math.min(9, Math.floor((pitch * 0.6) / CELL)));
+      const lead = figures[figures.length - 1];
+      const skin = lead && !lead.single ? lead.parts[0].skin : 0;
+      mark();
+      [...figures].forEach(discard);
+      shapes.forEach((sym, i) => {
+        const x = (left + right) / 2 + ((i % columns) - (columns - 1) / 2) * (w / columns);
+        const y = (high + low) / 2 - (Math.floor(i / columns) - (rows - 1) / 2) * (h / rows);
+        const made = figure(fresh(sym, skin), x, y);
+        Object.assign(made, { single: false, apart: cells * CELL * Math.SQRT2, third: 1, height: 3 * CELL });
+        figures.push(made);
+      });
+      touched = true;
     };
 
     /** The buttons. Effects, Animate and Weight act on whatever is picked, or on the figure in front, or with Shift on every one there is. */
@@ -2399,6 +2453,10 @@ export default function SymbolBuilder() {
       }
       if (what === "merge") {
         merge();
+        return;
+      }
+      if (what === "every") {
+        setOut();
         return;
       }
       if (what === "reset") {
@@ -2426,14 +2484,14 @@ export default function SymbolBuilder() {
         return;
       }
       if (what === "animate") {
-        /* Each does what is in its nature: a saw spins and cuts, a ship flies, a flower sends out a vine, and anything else breathes. */
-        const drawn = figures.filter((s) => !s.single && !s.bloom && spanOf(s) / CELL >= LEAST);
-        const mine = chosen.filter((s) => drawn.includes(s));
-        const target = mine[mine.length - 1] ?? (frontmost && drawn.includes(frontmost) ? frontmost : drawn[drawn.length - 1]);
+        /* Each does what is in its nature: a saw spins and cuts, a ship flies, a flower sends out a vine. One that would only breathe is not woken (animated, above). */
+        const mine = animated(chosen, frontmost);
+        const target = mine[mine.length - 1];
         if (!target) return;
+        const drawn = figures.filter((s) => !s.single && !s.bloom && spanOf(s) / CELL >= LEAST && (s.alive || natureOf(s) !== "awake"));
         mark();
         const on = !target.alive;
-        for (const s of all ? drawn : mine.length ? mine : [target]) {
+        for (const s of all ? drawn : mine) {
           if (s.alive === on) continue;
           unbody(s);
           s.alive = on;
@@ -2534,6 +2592,12 @@ export default function SymbolBuilder() {
     const watcher = new ResizeObserver(size);
     watcher.observe(canvas);
     size();
+    /*
+     * Opened at #all, every sketch is set out from the first (13 December 2026: his two notes on this draft and the one before it
+     * "are pointing to the same demo": both open on the same lone dot). It is what a note's link asks for, so that this draft is
+     * its own from the moment it is seen. Undo puts the dot back.
+     */
+    if (window.location.hash === "#all") setOut();
     canvas.addEventListener("pointerdown", down);
     canvas.addEventListener("pointermove", move);
     canvas.addEventListener("pointerup", lift);
@@ -2673,6 +2737,9 @@ export default function SymbolBuilder() {
           </span>
         </button>
         <p className="sb-note">Shift + click for every one</p>
+        <button className="sb-every" type="button" onClick={() => actRef.current("every", false)}>
+          Show all
+        </button>
       </div>
     </main>
   );

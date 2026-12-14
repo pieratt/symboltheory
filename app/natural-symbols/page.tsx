@@ -10,7 +10,7 @@ export const metadata: Metadata = pageMeta({
   path: "/natural-symbols",
 });
 
-const REVISED = "8 Dec 2026";
+const REVISED = "13 Dec 2026";
 
 const SECTIONS = [
   { id: "build", label: "Build" },

@@ -7,10 +7,15 @@ import {
   ball,
   chipped,
   chords,
+  cloud as cloudOf,
+  clouds,
   eve,
   fill,
   insideOutlines,
   leaf,
+  half,
+  men,
+  packed,
   peak,
   probes,
   rebar,
@@ -21,10 +26,11 @@ import {
   type SymbolDef,
   type SymbolLayer,
 } from "./geometry";
-import { act, bars, bitten, bounds, copy, lots, resume, seed, still, type Plan } from "./maze";
+import * as lab from "./labyrinth";
+import { act, bars, bitten, bounds, copy, resume, seed, still, type Edge, type Plan } from "./maze";
 import { Physics, STEP, type Body } from "./physics";
 import { SKETCHES, type Nature as Bent } from "./shapes";
-import { TIME, makeEnvironment, makeSkins } from "./skins";
+import { SUN, TIME, makeEnvironment, makeSkins } from "./skins";
 import "./symbolbuilder.css";
 
 /**
@@ -50,16 +56,20 @@ import "./symbolbuilder.css";
  * only thrown about, not shaped, until the weight is taken off again. Animate
  * wakes a figure up, and what it does then is in its shape. There are nine
  * shapes, a garden of them, and each has a nature, and what it does it does
- * itself: nothing is drawn beside it to stand for it. The apples drop out of
- * their square one by one and bounce, the scribble is a snake that goes on
+ * itself: nothing is drawn beside it to stand for it. The spheres drop out of
+ * their pack one by one and bounce, the scribble is a snake that goes on
  * drawing itself across the page, the sprig grows on by its own pairs of
- * leaves and forks, the diamond's mountain is joined by more mountains until
- * it is a territory, the arch's stair runs, up one way and down the other,
- * the rows are made one wall, whose end is run out across the page at right
- * angles and never meets itself, the cloud drifts and billows, the wings fly
- * about in no hurry and settle on things, and the man turns his other half
- * out of himself, and the two of them have young, who do the same. A row of
- * butterflies or of apples wakes as so many, each with a will of its own. A
+ * leaves and forks, the man's head goes up like a balloon and his body lies
+ * at the foot of the page like its anchor, with a thread between them, the
+ * rows grow along the lines they lie on, off one edge of the window and on
+ * again at the other, and rarely bend, the clouds go up, each in a wind of
+ * its own, and the wings fly about in no hurry, near and far, and sit on
+ * things until those are moved. Two are from the draft before this one, as
+ * they were there: the dart is a ship that flies, flocks and shoots, and the
+ * maze's rows are made one wall, whose end is run out across the page and
+ * turns. (The arch and the sun are kept, and not
+ * shown: what they do is still here.) A row of
+ * butterflies or of spheres wakes as so many, each with a will of its own. A
  * figure made of several does all that they do: a tree merged with a
  * butterfly grows as it flies.
  *
@@ -192,7 +202,7 @@ const BOLT = 1100;
 const RANGE = 560;
 const BOLT_LIFE = 900;
 /** A line that is alive: how fast its end goes, in pixels a second, how far that is between one point of the line and the next, how many times the width and height of the page together it gets to be before its other end starts to follow, and how far it goes, in pixels for each radian of the swell, between being as far off the page as it stood and being down on it. */
-const SLITHER = 250;
+const SLITHER = 205;
 const WIRE_STEP = 5;
 const WIRE_LONG = 1.6;
 const WIRE_SWELL = 90;
@@ -216,22 +226,22 @@ const BEARING = 1600;
 const YOUNG = 0.5;
 const TODDLE = 70;
 const PEOPLE = 14;
-/** A territory: how many mountains it comes to, how long it is from one to the next and how long each takes to rise, in milliseconds. */
-const TERRITORY = 19;
+/** A territory: how many mountains it comes to, how long it is from one to the next and how long each takes to rise, in milliseconds. One, since the sun was given its orbit: a mountain is no longer joined by others, though how they were is all still here. */
+const TERRITORY = 1;
 const CLAIM = 1400;
 const UPLIFT = 2800;
 /** A cloud's pace, in pixels a second, and a butterfly's wingbeat, in milliseconds a radian. */
 const DRIFT = 15;
-const WINGBEAT = 105;
+const WINGBEAT = 128;
 /** A ball comes off what it hits with this share of its speed. Then how many balls one figure comes apart into at most, and how long there is between one dropping out and the next, in milliseconds. */
 const BOUNCE = 0.84;
 const BALLS_MOST = 48;
-const DROP = 150;
+const DROP = 230;
 /* A ball that is thrown: how long it is swung back for and how long it hangs there, in milliseconds, how far back it is swung, and how fast it is let go, in pixels a second. A bubble: how far off the page it floats, and how fast it goes up at its fastest. */
 const WIND = 480;
 const HANG = 110;
 const SWING = 72;
-const THROW = 2500;
+const THROW = 1850;
 const LIGHT = 46;
 const WAFT = 100;
 
@@ -258,11 +268,39 @@ const NATURE_NAMES: Record<Nature, string> = {
   vine: "Vine",
   maze: "Wall",
   stair: "Stair",
-  man: "Man",
+  man: "Balloon",
   cloud: "Cloud",
-  peak: "Territory",
+  peak: "Orbit",
   awake: "Awake",
 };
+/** A butterfly: how much smaller it is when it is as far off as it goes, how far off it is when it sits on something, how high it flies when it is right here, and how far what it sits on may move under it in a step before it is off. */
+const FARTHEST = 0.87;
+const PERCHED = 0.7;
+const NEARBY = 170;
+const STARTLE = 2.4;
+
+/** How long a row of the wall is let get, in times the window is across the way it lies. And how far off the page, in pixels, the furthest length of an awake wall may be for the way the wall leans. */
+const RUN_LONG = 0.92;
+const LEVEL = 15;
+/** A cloud: how fast it goes up, in pixels a second, and how hard its own wind blows it across. A sun: how long it takes to go once round its mountain, in milliseconds, how bright its light is, and how far over itself that light is hung. */
+const ASCENT = 10;
+const WINDY = 17;
+/** A man's head is a balloon and his body its anchor: how hard the one goes up and the other down, in pixels a second, a second, how long the thread between them is, in times the man is across, and how far off the page the balloon floats. */
+const BUOYANT = 190;
+const HEAVY = 1500;
+const THREAD = 3.1;
+const ALOFT = 34;
+const SUN_ROUND = 16000;
+const SUN_POWER = 2600;
+const SUN_HUNG = 150;
+
+/**
+ * What a wall is being built to. There are two kinds: rows that grow the way they lie (maze.ts), and the one wall
+ * of the draft before this, which is run out by its end and turns (labyrinth.ts). Which it is, is in the plan.
+ */
+type Run = Plan | lab.Plan;
+const single = (plan: Run): plan is lab.Plan => "nodes" in plan;
+
 /** The ways there are of getting about. A figure goes by the first of these that any part of it has, and does everything else its parts do besides. */
 const GAITS: Bent[] = ["saw", "ship", "ball"];
 const EVERY: Bent[] = [...GAITS, "void", "snake", "vine", "maze", "stair", "man", "cloud", "peak"];
@@ -493,6 +531,17 @@ type Mind = {
   last: Dodge;
   swell: number;
   verve: number;
+  /**
+   * For a butterfly: how far off it is, from right here to as far as it goes, which is how small it is; how far off
+   * it is making for, and until when. Where on what it has noticed it means to sit: how far along that thing's depth,
+   * and how far from the middle of it. Whether it is sitting there, and where that place was the last time it looked.
+   */
+  far: number;
+  farTo: number;
+  farAt: number;
+  perch: { u: number; x: number; y: number } | null;
+  sat: boolean;
+  was: Point | null;
   bit: number;
   keen: number;
   prey: Figure | null;
@@ -1023,7 +1072,7 @@ function doodle(kind: Doodle, at: Point, heading: number, box: Box): Point[] {
   return dx || dy ? out.map((p) => ({ x: p.x + dx, y: p.y + dy })) : out;
 }
 
-const sized = (s: Figure) => loom(s.mind?.rise ?? 0) * (1 - (1 - SCOUT) * s.shard);
+const sized = (s: Figure) => loom(s.mind?.rise ?? 0) * (1 - (1 - SCOUT) * s.shard) * (1 - FARTHEST * (s.mind?.far ?? 0));
 
 /** How long a ship takes to rise or sink by so much, in seconds, at the pace it does it at. */
 const climbs = (far: number) => {
@@ -1143,6 +1192,10 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
     /* Blocks without colour of their own are lit by this and the key alone, so the lamps' colours stay off them. */
     const sky = new THREE.HemisphereLight(0xffffff, 0x8f8c86, 0.5);
     scene.add(sky);
+    /* And a lamp for a sun that is awake: there from the first, with none of its light until there is one, so that nothing has to be worked out again when it comes on. */
+    const sunLamp = new THREE.PointLight(0xffc98a, 0, 0, 1.1);
+    scene.add(sunLamp);
+    sunLamp.layers.enable(PICKED);
     /* The lamps are on for the picked drawn by themselves too, though nothing there is lit: so that the lighting is the same from one drawing to the next, and nothing has to be worked out again. */
     key.layers.enable(PICKED);
     sky.layers.enable(PICKED);
@@ -1242,7 +1295,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
     /* When each thing that goes down into the page last took something. Then the line each scribble that has been woken is, and the plan each maze is being built to. */
     const fed = new WeakMap<Figure, number>();
     const wires = new WeakMap<Part, Wire>();
-    const plans = new WeakMap<Part, Plan>();
+    const plans = new WeakMap<Part, Run>();
 
     /*
      * An arch pulled out is looked into through its own outline and nowhere
@@ -2470,6 +2523,12 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           last: "round",
           swell: Math.random() * Math.PI * 2,
           verve: 0.78 + Math.random() * 0.34,
+          far: 0,
+          farTo: 0,
+          farAt: 0,
+          perch: null,
+          sat: false,
+          was: null,
           bit: 0,
           keen: 0,
           prey: null,
@@ -2923,9 +2982,72 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
        * about again, for something else.
        */
       let hold = false;
+      /* What a butterfly is on, or on its way to. */
+      let perch: Thing | null = null;
       if (!inHand && soars(s)) {
         const facing = mind.nose + body.rotation();
-        if (mind.mood === "hunt") {
+        if (gentle) {
+          /* It is nearer and further off by turns, and takes its time about it. */
+          if (mind.mood === "scout" && now > mind.farAt) {
+            mind.farTo = Math.pow(Math.random(), 0.7);
+            mind.farAt = now + 2200 + Math.random() * 4200;
+          }
+          mind.far += (mind.farTo - mind.far) * (1 - Math.exp(-STEP / 1.2));
+        }
+        if (gentle && mind.mood === "hunt") {
+          /*
+           * A butterfly that has noticed something goes and sits on it, and opens and shuts its wings there. It goes
+           * where that goes, if it goes gently. It is off again when it has sat long enough, and at once if what it is
+           * on is taken up, or moves under it.
+           */
+          const mark = mind.mark;
+          const thing = mark && figures.includes(mark) && mineOf(mark) === null ? (things.find((each) => each.s === mark && !each.flies) ?? null) : null;
+          const spot =
+            thing && mind.perch
+              ? { x: thing.ax + (thing.bx - thing.ax) * mind.perch.u + mind.perch.x, y: thing.ay + (thing.by - thing.ay) * mind.perch.u + mind.perch.y }
+              : null;
+          const shaken = spot !== null && mind.sat && mind.was !== null && Math.hypot(spot.x - mind.was.x, spot.y - mind.was.y) > STARTLE;
+          if (!spot || !thing || shaken || now > mind.bored) {
+            const startled = mind.sat && (shaken || !spot);
+            mind.mood = "scout";
+            mind.seen = mark;
+            mind.mark = null;
+            mind.perch = null;
+            mind.sat = false;
+            mind.was = null;
+            mind.bored = now + (startled ? 2600 : 1200) + Math.random() * 2600;
+            mind.aim = startled ? Math.random() * Math.PI * 2 : wrap(facing + (Math.random() - 0.5) * 2.4);
+            mind.dash = now + (startled ? 900 : 320);
+            mind.until = mind.dash + 300 + Math.random() * 500;
+            mind.farTo = startled ? 0 : Math.random();
+            mind.farAt = now + 1500 + Math.random() * 2500;
+          } else {
+            const dx = spot.x - at.x;
+            const dy = spot.y - at.y;
+            const d = Math.hypot(dx, dy);
+            mind.was = spot;
+            mind.farTo = PERCHED;
+            if (!mind.sat && d < 10 && Math.abs(mind.far - PERCHED) < 0.2) {
+              mind.sat = true;
+              mind.bored = now + 3400 + Math.random() * 7600;
+            }
+            if (mind.sat) {
+              /* Where it sits, it stays: on that place, wherever that is carried. */
+              hold = true;
+              body.setLinvel({ x: dx * 12, y: dy * 12 }, true);
+            } else {
+              mind.aim = Math.atan2(dy, dx);
+              /* Close by, it comes in slowly. */
+              if (d < 70) mind.dash = 0;
+              if (d < 16) {
+                hold = true;
+                body.setLinvel({ x: dx * 5, y: dy * 5 }, true);
+              }
+            }
+            mind.until = now + 200;
+            perch = thing;
+          }
+        } else if (mind.mood === "hunt") {
           let far = Infinity;
           let mx = 0;
           let my = 0;
@@ -3011,6 +3133,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           let best = Infinity;
           for (const thing of things) {
             if (thing.s === s || thing.flies || thing.s === mind.seen || mineOf(thing.s) !== null) continue;
+            /* A butterfly sits on nothing that is on its way somewhere, or is too big to be one thing, or is a ball: there is nowhere on a ball to sit. */
+            if (gentle && (Math.hypot(thing.vx, thing.vy) > 70 || thing.r > 260 || has(thing.s, "ball"))) continue;
             const d = nearest(at.x, at.y, thing);
             if (d > SIGHT) continue;
             const odds = (320 + d) * (0.3 + Math.random());
@@ -3028,7 +3152,13 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             mind.burst = 4 + Math.floor(Math.random() * 6);
             mind.shot = mind.pass;
             mind.until = now + 200;
-            hold = true;
+            if (gentle) {
+              /* Somewhere on the top of it, and so long to get there. */
+              mind.perch = { u: 0.72 + 0.28 * Math.random(), x: (Math.random() - 0.5) * found.r * 0.55, y: (Math.random() - 0.5) * found.r * 0.55 };
+              mind.sat = false;
+              mind.was = null;
+              mind.bored = now + 9000;
+            } else hold = true;
           } else {
             /* Nothing new: it may go back to what it was at. */
             mind.seen = null;
@@ -3067,7 +3197,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       }
       const heading = mind.nose + body.rotation();
       /* It hits nothing: it goes round what is in its way, or up over it, or down behind it. With weight it is on the ground like anything else. */
-      const course = soars(s) ? clearOf(s, mind, at, speed, heading, now, fx !== 0 || fy !== 0, inHand, hold && mind.mood === "hunt" ? mind.mark : null) : { goal: 0, brake: false, hurry: 1 };
+      const course = soars(s) ? clearOf(s, mind, at, speed, heading, now, fx !== 0 || fy !== 0, inHand, (hold || gentle) && mind.mood === "hunt" ? mind.mark : null) : { goal: 0, brake: false, hurry: 1 };
+      /* A butterfly is as high as it is near: right here it is well up off the page. And one that is sitting is on the top of what it sits on. */
+      if (gentle && !inHand) course.goal = perch && (mind.sat || nearest(at.x, at.y, perch) < perch.r * 0.5) ? perch.roof + 2 : Math.max(course.goal, (1 - mind.far) * NEARBY);
       const gap = Math.max(-SINK, course.goal) - mind.rise;
       const pace = Math.min(1100, Math.max(150, Math.abs(gap) * 6.5)) * course.hurry;
       mind.rise = Math.min(RISE_MOST, mind.rise + Math.sign(gap) * Math.min(Math.abs(gap), pace * STEP));
@@ -3081,7 +3213,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         mind.stuck = 0;
       }
       /* A butterfly never goes quite straight. */
-      const off = wrap(mind.aim + (gentle ? 0.55 * Math.sin(now / 340 + mind.swell) + 0.25 * Math.sin(now / 130 + mind.swell * 2) : 0) - heading);
+      const off = wrap(mind.aim + (gentle && !mind.sat ? 0.55 * Math.sin(now / 340 + mind.swell) + 0.25 * Math.sin(now / 130 + mind.swell * 2) : 0) - heading);
       if (!soars(s)) {
         /* With weight it is a thing on the ground that pushes itself along. */
         body.setAngvel(Math.max(-6, Math.min(6, off * 7)), true);
@@ -3097,7 +3229,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const across = speed.y * nx - speed.x * ny;
       /* It only burns once its nose is where it means to go. */
       const set = Math.cos(off) > (gentle ? 0.55 : 0.9);
-      const burn = hold ? 0 : (course.brake ? 150 : !set ? 0 : gentle ? (now < mind.dash ? 520 : 250) : now < mind.dash ? DART : CRUISE) * mind.verve;
+      /* And the further off a butterfly is, the less ground it seems to cover. */
+      const burn = hold ? 0 : (course.brake ? 150 : !set ? 0 : gentle ? (now < mind.dash ? 360 : 165) * (0.42 + 0.58 * (1 - FARTHEST * mind.far)) : now < mind.dash ? DART : CRUISE) * mind.verve;
       /* Nearly all that slows it is across it: sideways it has no way of going, and backwards hardly any. Holding where it is, it stops. */
       const drag = hold ? 6 : along > 0 ? 2.2 : 7;
       physics.push(body, nx * (burn - along * drag) + ny * across * KEEL, ny * (burn - along * drag) - nx * across * KEEL);
@@ -3277,7 +3410,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             const [ya, yb] = over(gy0, gy1);
             for (let x = xa; x <= xb; x += 1) {
               for (let y = ya; y <= yb; y += 1) {
-                if (bitten(plan, x, y, clock)) any = true;
+                if (single(plan) ? lab.bitten(plan, x, y, clock) : bitten(plan, x, y, clock)) any = true;
               }
             }
           }
@@ -3910,6 +4043,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
      * young: a small one of either colour comes out sideways from where they
      * are joined, sometimes two of them joined already, and goes off, and
      * grows up, and does the same. Nothing is drawn that is not the man.
+     *
+     * (That was his nature, and is all still here, but nothing calls it: now
+     * his head is a balloon and his body its anchor. See `loose` and `tug`.)
      */
     const breed = (s: Figure, dt: number, awake: boolean) => {
       let kin = kins.get(s);
@@ -4050,6 +4186,163 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         attach(s, part);
       });
     };
+
+    /**
+     * A man that is awake comes apart at the neck. His head is full of
+     * something lighter than air and goes up; his body is heavy, and goes
+     * down to the foot of the page and lies there. Between them is a thread,
+     * which is all that keeps the one from the other: loose while they are
+     * near, and then taut, so that the head rides at the end of it like a
+     * balloon over its anchor and goes about in whatever wind there is. Take
+     * either in the hand and the other comes after it on the thread.
+     */
+    type Tether = { head: Figure; body: Figure; long: number; round: number; stands: number; hv: Point; bv: Point; a: number; b: number };
+    let tethers: Tether[] = [];
+    const tie = (head: Figure, body: Figure) => {
+      const whole = half(1);
+      const round = spanOf(head) * scaleOf(head.parts[0].m);
+      const across = spanOf(body) * scaleOf(body.parts[0].m);
+      /* The man they were was this much across. */
+      const man = whole ? across / whole.size : across;
+      tethers.push({
+        head,
+        body,
+        long: Math.max(130, Math.min(0.46 * tall, THREAD * man)),
+        round,
+        stands: (whole?.high ?? 0.66) * across,
+        hv: { x: 0, y: 0 },
+        bv: { x: 0, y: 0 },
+        a: Math.random() * 7,
+        b: Math.random() * 7,
+      });
+    };
+    const tug = (dt: number) => {
+      tethers = tethers.filter((t) => figures.includes(t.head) && figures.includes(t.body) && !t.head.single && !t.body.single);
+      /* A head that has lost its thread, as one has that was put back by Undo, is tied again to the nearest body that has none. */
+      for (const head of figures) {
+        if (head.single || head.parts.length !== 1 || head.parts[0].sym.id !== "man/head" || tethers.some((t) => t.head === head)) continue;
+        let best: Figure | null = null;
+        let near = Infinity;
+        for (const body of figures) {
+          if (body.single || body.parts.length !== 1 || body.parts[0].sym.id !== "man/body" || tethers.some((t) => t.body === body)) continue;
+          const d = Math.hypot(body.mid[0] - head.mid[0], body.mid[1] - head.mid[1]);
+          if (d < near) {
+            near = d;
+            best = body;
+          }
+        }
+        if (best) tie(head, best);
+      }
+      const h = Math.min(dt, 40) / 1000;
+      if (h <= 0) return;
+      const free = (s: Figure) => s.alive && mineOf(s) === null && !bound(s) && !s.gulp && !s.calm && !reduce.matches;
+      for (const t of tethers) {
+        const { head, body, hv, bv } = t;
+        const hf = free(head);
+        const bf = free(body);
+        let hx = head.mid[0];
+        let hy = head.mid[1];
+        let bx = body.mid[0];
+        let by = body.mid[1];
+        /* Where each is, counted from the middle of it: its mid is the near end of it, which is off to one side when it leans. */
+        const ho = see(head, 0, 0, head.height / 2);
+        const bo = see(body, 0, 0, body.height / 2);
+        const hox = ho[0] - hx;
+        const hoy = ho[1] - hy;
+        const box = bo[0] - bx;
+        const boy = bo[1] - by;
+        if (bf) {
+          /* The body falls, and lands, and lies there. */
+          bv.y -= HEAVY * h;
+          bv.x *= Math.exp(-3 * h);
+          bx += bv.x * h;
+          by += bv.y * h;
+          const floor = dockTop + 6 + t.stands / 2 - boy;
+          if (by < floor) {
+            by = floor;
+            if (bv.y < -320) body.pulse = Math.max(body.pulse, 0.6);
+            bv.y = bv.y < -160 ? -bv.y * 0.2 : 0;
+            bv.x *= Math.exp(-14 * h);
+          }
+          const side = width / 2 - t.stands / 2;
+          bx = Math.max(-side - box, Math.min(side - box, bx));
+          /* And it is down on the page, however far off it the row it was in had it. */
+          body.mid[2] += (0 - body.mid[2]) * Math.min(1, 5 * h);
+        } else {
+          bv.x = 0;
+          bv.y = 0;
+        }
+        if (hf) {
+          /* The head goes up, in a wind that is never the same for long, and is slowed by the air. */
+          hv.x += (46 * Math.sin(clock / 2600 + t.a) + 22 * Math.sin(clock / 1100 + t.b)) * h;
+          hv.y += BUOYANT * h;
+          const slow = Math.exp(-1.3 * h);
+          hv.x *= slow;
+          hv.y *= slow;
+          hx += hv.x * h;
+          hy += hv.y * h;
+          const top = tall / 2 - t.round / 2 - 6 - hoy;
+          if (hy > top) {
+            hy = top;
+            hv.y = Math.min(0, hv.y);
+          }
+          const side = width / 2 - t.round / 2;
+          hx = Math.max(-side - hox, Math.min(side - hox, hx));
+          /* And it is off the page, as a balloon is. */
+          head.mid[2] += (ALOFT - head.mid[2]) * Math.min(1, 2 * h);
+        } else {
+          hv.x = 0;
+          hv.y = 0;
+        }
+        /* The thread: from under the head to the top of the body, and no longer than it is. Whichever of them is free gives way; and of the two, the head. */
+        const dx = hx + hox - (bx + box);
+        const dy = hy + hoy - t.round / 2 - (by + boy + t.stands / 2);
+        const far = Math.hypot(dx, dy);
+        if (far > t.long && far > 1e-6 && (hf || bf)) {
+          const nx = dx / far;
+          const ny = dy / far;
+          const over = far - t.long;
+          if (hf) {
+            hx -= nx * over;
+            hy -= ny * over;
+            const out = hv.x * nx + hv.y * ny;
+            if (out > 0) {
+              hv.x -= out * nx;
+              hv.y -= out * ny;
+            }
+            /* What the body is doing, the head is made to do with it. */
+            if (bf) {
+              const drag = bv.x * nx + bv.y * ny;
+              if (drag < 0) {
+                hv.x += drag * nx * 0.5;
+                hv.y += drag * ny * 0.5;
+              }
+            }
+          } else {
+            bx += nx * over;
+            by += ny * over;
+            const out = bv.x * nx + bv.y * ny;
+            if (out < 0) {
+              bv.x -= out * nx;
+              bv.y -= out * ny;
+            }
+            bv.x *= Math.exp(-1.2 * h);
+          }
+        }
+        head.mid = [hx, hy, head.mid[2]];
+        body.mid = [bx, by, body.mid[2]];
+      }
+    };
+
+    /** The wind each cloud is in: which way it blows it and how hard, how fast it lets it up, and where in its gusts it began. */
+    const winds = new WeakMap<Figure, { across: number; up: number; a: number; b: number }>();
+    /** How far round its mountain each sun has got. */
+    const orbits = new WeakMap<Part, number>();
+    /** Where the sun that is giving light is, in the room, and how much of its light there is just now. */
+    const sunAt = new THREE.Vector3();
+    /** Where each sun was drawn the last time, in its own square, and how big. */
+    const sunPlaces = new WeakMap<Drawn, number[]>();
+    let sunlit = 0;
 
     type Land = { root: Part; cells: Set<string>; due: number; rising: { part: Part; deep: number; t: number }[] };
     const lands = new WeakMap<Figure, Land>();
@@ -4562,15 +4855,20 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
      * own rows, and one that has been at it before takes up where it left
      * off.
      */
-    const planOf = (part: Part, now: number): Plan | null => {
+    const planOf = (part: Part, now: number): Run | null => {
       const known = plans.get(part);
       if (known) return known;
-      const kept = part.sym.plan as Plan | undefined;
-      const plan = kept
-        ? resume(kept, now, Math.random)
+      const kept = part.sym.plan as Run | undefined;
+      const rows = Math.round(((part.sym.grid ?? 15) + 1) / 2);
+      const plan: Run | null = kept
+        ? single(kept)
+          ? lab.resume(kept, now, Math.random)
+          : resume(kept, now)
         : part.sym.id === "maze"
-          ? seed(Math.round(((part.sym.grid ?? 15) + 1) / 2), now, Math.random)
-          : null;
+          ? seed(rows, now)
+          : part.sym.id === "labyrinth"
+            ? lab.seed(rows, now, Math.random)
+            : null;
       if (plan) plans.set(part, plan);
       return plan;
     };
@@ -4581,11 +4879,11 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
      * smaller with it, so every wall that has not changed stays just where
      * it was and as high. It says whether the square did move.
      */
-    const rewall = (s: Figure, part: Part, plan: Plan): boolean => {
+    const rewall = (s: Figure, part: Part, plan: Run): boolean => {
       const from = part.sym.layers.length ? part.sym : mazeSym;
       if (!from || !from.layers.length) return false;
       const was = plan.frame;
-      const b = bounds(plan);
+      const b = single(plan) ? lab.bounds(plan) : bounds(plan);
       const next = { cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2, size: Math.max(b.x1 - b.x0, b.y1 - b.y0) };
       const moved = next.cx !== was.cx || next.cy !== was.cy || next.size !== was.size;
       if (moved) {
@@ -4598,25 +4896,32 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         m[11] = to[2];
         plan.frame = next;
       }
-      redress(s, part, walled(from, lots(plan, clock), plan.frame, copy(plan), bars(plan)));
+      redress(s, part, single(plan) ? walled(from, lab.lots(plan, clock), plan.frame, lab.copy(plan), lab.bars(plan)) : walled(from, [], plan.frame, copy(plan), bars(plan)));
       return moved;
     };
 
     /**
-     * Rows that are awake are made one wall, and the end of that wall is run
-     * out across the page: in straight lengths, turning only at right
-     * angles, round what there is of it and off into open ground, and never
-     * into itself. What stands whole is only put up again at a corner; in
-     * between, the end that is on its way is a length to itself, drawn
-     * again each frame as far as it has got. All of it keeps to the page.
+     * Rows that are awake grow, each from where it began and along the line
+     * it lies on, every other one the other way. One that comes to the edge
+     * of the window comes on again at the edge opposite, where it would be
+     * had the page gone round, and runs on from there. Rarely, one turns a
+     * corner (see maze.ts). A row that is on its way
+     * is drawn again each frame as far as it has got; all of them are only
+     * put up again when one begins a new length, or the room they take has
+     * changed.
+     *
+     * The maze does as it did in the draft before this: its rows are made one
+     * wall, and the end of that wall is run out across the page in straight
+     * lengths, turning only at right angles, round what there is of it and off
+     * into open ground, and never into itself. All of it keeps to the page.
      */
     const civilize = (s: Figure, now: number) => {
       if (spanOf(s) <= 0.5) return;
       const free = !bound(s);
-      const left = -width / 2 + 12;
-      const right = width / 2 - 12;
-      const bottom = dockTop + 18;
-      const top = tall / 2 - 12;
+      const left = -width / 2 - 14;
+      const right = width / 2 + 14;
+      const bottom = -tall / 2 - 14;
+      const top = tall / 2 + 14;
       let moved = false;
       let outer = false;
       for (const part of s.parts) {
@@ -4625,22 +4930,115 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         if (!plan) continue;
         const m = part.m;
         const { frame } = plan;
-        const outside = (rect: { x0: number; y0: number; x1: number; y1: number }) => {
-          /* One that goes about, or has weight, keeps to a size it can get about at. */
-          if (!free) return rect.x1 - rect.x0 < 24 && rect.y1 - rect.y0 < 24;
-          for (const [x, y] of [
-            [rect.x0, rect.y0],
-            [rect.x1 + 1, rect.y0],
-            [rect.x0, rect.y1 + 1],
-            [rect.x1 + 1, rect.y1 + 1],
-          ]) {
-            const p = onPage(s, m, (x - frame.cx) / frame.size, (y - frame.cy) / frame.size);
-            if (p.x < left || p.x > right || p.y < bottom || p.y > top) return false;
+        let changed: number;
+        if (single(plan)) {
+          const outside = (rect: { x0: number; y0: number; x1: number; y1: number }) => {
+            /* One that goes about, or has weight, keeps to a size it can get about at. */
+            if (!free) return rect.x1 - rect.x0 < 24 && rect.y1 - rect.y0 < 24;
+            for (const [x, y] of [
+              [rect.x0, rect.y0],
+              [rect.x1 + 1, rect.y0],
+              [rect.x0, rect.y1 + 1],
+              [rect.x1 + 1, rect.y1 + 1],
+            ]) {
+              const p = onPage(s, m, (x - frame.cx) / frame.size, (y - frame.cy) / frame.size);
+              if (p.x < -width / 2 + 12 || p.x > width / 2 - 12 || p.y < dockTop + 18 || p.y > tall / 2 - 12) return false;
+            }
+            return true;
+          };
+          /* One that goes about, or has weight, is never let get long: its other end is taken back as this one is run out. */
+          changed = lab.act(plan, now, Math.random, outside, free ? undefined : 84);
+        } else {
+          /* One that goes about, or has weight, keeps its rows as they are: there is no running on for something that is being carried. */
+          if (!free) continue;
+          {
+          /*
+           * Rows that are to run right across the page have to lie level on it: tipped the way a shape rests, a row
+           * would be under the page at one side of the window and well above it at the other. So the wall is turned,
+           * a little each frame, until its rows are level, and square to the page if they were all but that. And it
+           * leans no further over than keeps every length there is of it within a little of the page.
+           */
+          const p0 = within(m, 0, 0, 0);
+          const p1 = within(m, 1, 0, 0);
+          const v = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+          const d: Vec = [
+            s.right[0] * v[0] + s.up[0] * v[1] + s.Z[0] * v[2],
+            s.right[1] * v[0] + s.up[1] * v[1] + s.Z[1] * v[2],
+            s.right[2] * v[0] + s.up[2] * v[1] + s.Z[2] * v[2],
+          ];
+          const long = Math.hypot(d[0], d[1], d[2]);
+          const flat = Math.hypot(d[0], d[1]);
+          if (long > 1e-9 && flat / long > 0.3) {
+            let tx = d[0] / flat;
+            let ty = d[1] / flat;
+            if (Math.abs(ty) < 0.035) {
+              tx = tx < 0 ? -1 : 1;
+              ty = 0;
+            } else if (Math.abs(tx) < 0.035) {
+              ty = ty < 0 ? -1 : 1;
+              tx = 0;
+            }
+            const ux = d[0] / long;
+            const uy = d[1] / long;
+            const uz = d[2] / long;
+            const axis: Vec = [-uz * ty, uz * tx, ux * ty - uy * tx];
+            const sin = Math.hypot(axis[0], axis[1], axis[2]);
+            const angle = Math.atan2(sin, ux * tx + uy * ty);
+            if (angle > 2e-4 && sin > 1e-9) {
+              turn(s, [axis[0] / sin, axis[1] / sin, axis[2] / sin], Math.min(angle, 0.014));
+              s.turned = true;
+            } else {
+              /* How far over it leans, about its rows. */
+              let reach = 0;
+              for (const bar of bars(plan)) reach = Math.max(reach, Math.abs(bar.y0 - frame.cy), Math.abs(bar.y1 - frame.cy));
+              const most = Math.min(1, LEVEL / Math.max(1, (reach * spanOf(s) * scaleOf(m)) / frame.size));
+              const lean = Math.atan2(-s.Z[0] * ty + s.Z[1] * tx, s.Z[2]);
+              if (Math.abs(lean) < 0.6 && Math.abs(lean) > most + 1e-3) {
+                turn(s, [tx, ty, 0], Math.sign(lean) * Math.min(Math.abs(lean) - most, 0.014));
+                s.turned = true;
+              }
+            }
           }
-          return true;
+        }
+        /* Where the grid is on the page: its middle, and a square along it and a square up it. */
+        const o = onPage(s, m, 0, 0);
+        const px = onPage(s, m, 1 / frame.size, 0);
+        const py = onPage(s, m, 0, 1 / frame.size);
+        const ex = { x: px.x - o.x, y: px.y - o.y };
+        const ey = { x: py.x - o.x, y: py.y - o.y };
+        const det = ex.x * ey.y - ex.y * ey.x;
+        const square = Math.hypot(ex.x, ex.y);
+        if (Math.abs(det) < 1e-9 || square < 0.05) continue;
+        const edge: Edge = (gx, gy, wx, wy) => {
+          const x = o.x + (gx - frame.cx) * ex.x + (gy - frame.cy) * ey.x;
+          const y = o.y + (gx - frame.cx) * ex.y + (gy - frame.cy) * ey.y;
+          const dx = ex.x * wx + ey.x * wy;
+          const dy = ex.y * wx + ey.y * wy;
+          /* Whichever edge it comes to first, and how far that puts it back. */
+          let far = Infinity;
+          let sx = 0;
+          let sy = 0;
+          const meet = (t: number, bx: number, by: number) => {
+            if (t < far) {
+              far = t;
+              sx = bx;
+              sy = by;
+            }
+          };
+          if (dx > 1e-9) meet((right - x) / dx, left - right, 0);
+          if (dx < -1e-9) meet((left - x) / dx, right - left, 0);
+          if (dy > 1e-9) meet((top - y) / dy, 0, bottom - top);
+          if (dy < -1e-9) meet((bottom - y) / dy, 0, top - bottom);
+          if (!Number.isFinite(far)) return null;
+          far = Math.max(0, far);
+          const qx = x + dx * far + sx - o.x;
+          const qy = y + dy * far + sy - o.y;
+          return { far, x: frame.cx + (qx * ey.y - qy * ey.x) / det, y: frame.cy + (qy * ex.x - qx * ex.y) / det };
         };
-        /* One that goes about, or has weight, is never let get long: its other end is taken back as this one is run out. */
-        const changed = act(plan, now, Math.random, outside, free ? undefined : 84);
+        /* How long a row is let get: nearly all the way across the window, the way it lies. Until then it only grows, from where it began; after that the end it began at is taken up as fast as the other runs on. */
+        const over = Math.min((right - left) / Math.max(Math.abs(ex.x) / square, 1e-6), (top - bottom) / Math.max(Math.abs(ex.y) / square, 1e-6));
+          changed = act(plan, now, edge, (RUN_LONG * over) / square);
+        }
         if (changed >= 0) {
           if (rewall(s, part, plan)) moved = true;
           /* All of it is what things knock against. */
@@ -4648,7 +5046,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           continue;
         }
         /* Whichever ends are on their way are so much further on. */
-        const going = bars(plan);
+        const going = single(plan) ? lab.bars(plan) : bars(plan);
         for (const d of s.drawn) {
           if (d.part !== part || !d.layer.tag) continue;
           const bar = going.find((each) => each.tag === d.layer.tag);
@@ -4656,7 +5054,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         }
       }
       if (moved) {
-        /* Its dots are far apart now, and off by themselves. And its square is only as big as what is in it: a wall that has been taken back leaves no room behind it. */
+        /* Its dots are far apart now, and off by themselves. And its square is only as big as what is in it. */
         s.quiet = true;
         refit(s, [], true);
       }
@@ -4671,7 +5069,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       let any = false;
       for (const part of s.parts) {
         const plan = plans.get(part);
-        if (!plan || !still(plan)) continue;
+        if (!plan || !(single(plan) ? lab.still(plan) : still(plan))) continue;
         rewall(s, part, plan);
         any = true;
       }
@@ -4768,14 +5166,31 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       if (s.alive && !s.single && mine === null && has(s, "maze")) civilize(s, clock);
       else if (!s.alive && has(s, "maze")) settleWalls(s);
       if (s.alive && !s.single && mine === null && has(s, "snake")) slither(s, dt);
-      if (!s.single && has(s, "man")) breed(s, dt, s.alive && mine === null);
       if (s.alive && !s.single && mine === null && has(s, "peak")) claim(s, dt);
       if (s.alive && !s.single && mine === null && has(s, "cloud") && !bound(s) && !reduce.matches) {
-        /* A cloud goes over, each at a pace of its own, and one that has gone off one side of the page comes on again at the other. */
-        const pace = DRIFT * (1 + 0.5 * Math.sin(s.mid[1] * 0.013 + 1));
-        const half = spanOf(s);
-        const on = s.mid[0] + (pace * dt) / 1000;
-        s.mid = [on - half > width / 2 ? -width / 2 - half : on, s.mid[1] + (2.5 * Math.sin(clock / 2600 + s.mid[0] * 0.004) * dt) / 1000, s.mid[2]];
+        /*
+         * A cloud goes up, and across in a wind of its own: no two are blown alike, so clouds that began together
+         * come apart. One that has gone off the top of the window comes up again at the foot of it, and one gone off a
+         * side comes on at the other.
+         */
+        let wind = winds.get(s);
+        if (!wind) {
+          wind = { across: (Math.random() < 0.5 ? -1 : 1) * (0.25 + 0.75 * Math.random()), up: 0.7 + 0.9 * Math.random(), a: Math.random() * 7, b: Math.random() * 7 };
+          winds.set(s, wind);
+        }
+        const half = spanOf(s) * 0.75;
+        const vx = WINDY * (wind.across + 0.55 * Math.sin(clock / 3700 + wind.a) + 0.3 * Math.sin(clock / 1300 + wind.b));
+        const vy = ASCENT * wind.up * (1 + 0.3 * Math.sin(clock / 2900 + wind.b));
+        let x = s.mid[0] + (vx * dt) / 1000;
+        let y = s.mid[1] + (vy * dt) / 1000;
+        if (x - half > width / 2) x = -width / 2 - half;
+        else if (x + half < -width / 2) x = width / 2 + half;
+        if (y - half > tall / 2) y = -tall / 2 - half;
+        s.mid = [x, y, s.mid[2]];
+      }
+      if (s.alive && !s.single && mine === null && has(s, "peak") && !reduce.matches) {
+        /* And a sun goes round its mountain. */
+        for (const part of s.parts) if (part.sym.id === "sun") orbits.set(part, (orbits.get(part) ?? 0) + (dt / SUN_ROUND) * Math.PI * 2);
       }
       if (s.opening.length) {
         /* Its new leaves open, out to their size and their depth. */
@@ -4885,6 +5300,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           attribute.setUsage(THREE.DynamicDrawUsage);
           geometry.setAttribute(name, attribute);
         }
+        const marks = new THREE.BufferAttribute(b.mark, 4);
+        marks.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute("mark", marks);
         const index = new THREE.BufferAttribute(b.index, 1);
         index.setUsage(THREE.DynamicDrawUsage);
         geometry.setIndex(index);
@@ -4895,6 +5313,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         geometry.attributes.position.needsUpdate = true;
         geometry.attributes.normal.needsUpdate = true;
         geometry.attributes.pillow.needsUpdate = true;
+        geometry.attributes.mark.needsUpdate = true;
         if (geometry.index) geometry.index.needsUpdate = true;
       }
       geometry.setDrawRange(0, b.count);
@@ -4957,9 +5376,16 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         let flow = 0;
         if (s.alive && depth !== 0 && !reduce.matches) {
           if (form.kind === "pit" || form.kind === "stair") flow = (clock / STAIR) % 1;
-          else if (form.kind === "wings" && s.mind) flow = 0.1 + 1.7 * (0.5 + 0.5 * Math.sin(clock / WINGBEAT + s.mind.swell * 3));
+          else if (form.kind === "wings" && s.mind) {
+            /* Flying, its wings beat. Sitting, they open and shut slowly, and now and then stay up a while. */
+            flow = s.mind.sat
+              ? 0.3 + 1.3 * Math.min(1, Math.max(0, 0.5 + 0.85 * Math.sin(clock / 430 + s.mind.swell)))
+              : 0.1 + 1.7 * (0.5 + 0.5 * Math.sin(clock / WINGBEAT + s.mind.swell * 3));
+          }
           else if (form.kind === "puffs") flow = clock;
         }
+        /* A sun is as far round as it has got, awake or not: put to sleep, it stays where it stopped. */
+        if (form.kind === "sun") flow = orbits.get(d.part) ?? 0;
         /* Not for a difference that is only the arithmetic's. */
         if (!(Math.abs(depth - d.depth) < 1e-9) || d.part.gap !== d.gap || flow !== d.flow) {
           d.depth = depth;
@@ -4975,7 +5401,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             form.flow = flow;
           } else if (form.kind === "wings") form.beat = flow > 0 ? flow : undefined;
           else if (form.kind === "puffs") form.time = flow > 0 ? flow : undefined;
+          else if (form.kind === "sun") form.turn = flow;
           redraw(d, depth);
+          if (form.kind === "sun" && form.at) sunPlaces.set(d, [...form.at]);
         }
         if (d.part.skin !== d.skin) {
           d.skin = d.part.skin;
@@ -5113,9 +5541,26 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
 
       clock = now;
       for (const s of [...figures]) step(s, dt, k);
+      tug(dt);
       gulps(dt);
       fall(dt, now);
       for (const s of figures) pose(s);
+      /* A sun that is awake gives light, the first of them there is. Its lamp is hung over it, so that what lies flat on the page is lit as well as what stands. */
+      let shining: Drawn | null = null;
+      for (const s of figures) {
+        if (!s.alive || s.single || !s.group.visible || Math.abs(s.height) < 0.5) continue;
+        shining = s.drawn.find((d) => d.layer.form.kind === "sun" && sunPlaces.has(d)) ?? null;
+        if (shining) break;
+      }
+      sunlit += ((shining ? 1 : 0) - sunlit) * (reduce.matches ? 1 : Math.min(1, dt / 600));
+      if (shining) {
+        const at = sunPlaces.get(shining) as number[];
+        shining.mesh.updateWorldMatrix(true, false);
+        sunAt.set(at[0], at[1], at[2]).applyMatrix4(shining.mesh.matrixWorld);
+      }
+      sunLamp.position.set(sunAt.x, sunAt.y, sunAt.z + SUN_HUNG);
+      sunLamp.intensity = SUN_POWER * sunlit;
+      SUN.value.set(sunAt.x, sunAt.y, sunAt.z + SUN_HUNG, 0.85 * sunlit);
       if (crumbs.length) {
         /* What a saw has taken off falls away, turning, and is gone. */
         const seconds = dt / 1000;
@@ -5203,6 +5648,40 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         }
       }
       btx.globalAlpha = 1;
+      if (tethers.length) {
+        /* The thread between a balloon and its anchor: taut it is straight, and loose it hangs. */
+        btx.lineWidth = 1.15;
+        btx.globalAlpha = 0.85;
+        for (const t of tethers) {
+          const ho = see(t.head, 0, 0, t.head.height / 2);
+          const bo = see(t.body, 0, 0, t.body.height / 2);
+          const ax = width / 2 + ho[0];
+          const ay = tall / 2 - (ho[1] - t.round * 0.46);
+          const bx = width / 2 + bo[0];
+          const by = tall / 2 - (bo[1] + t.stands * 0.42);
+          const far = Math.hypot(bx - ax, by - ay);
+          const hang = 0.45 * Math.sqrt(Math.max(0, t.long * t.long - far * far));
+          btx.beginPath();
+          btx.moveTo(ax, ay);
+          btx.quadraticCurveTo((ax + bx) / 2 + 0.12 * hang * Math.sin(clock / 1700 + t.a), (ay + by) / 2 + hang, bx, by);
+          btx.stroke();
+        }
+        btx.globalAlpha = 1;
+      }
+      if (sunlit > 0.01) {
+        /* The light of a sun that is awake, on the page round it. */
+        const cx = width / 2 + sunAt.x;
+        const cy = tall / 2 - sunAt.y;
+        const far = 460;
+        const glow = btx.createRadialGradient(cx, cy, 0, cx, cy, far);
+        glow.addColorStop(0, `rgba(255, 196, 96, ${0.46 * sunlit})`);
+        glow.addColorStop(0.3, `rgba(255, 190, 120, ${0.17 * sunlit})`);
+        glow.addColorStop(1, "rgba(255, 200, 140, 0)");
+        btx.fillStyle = glow;
+        btx.beginPath();
+        btx.arc(cx, cy, far, 0, Math.PI * 2);
+        btx.fill();
+      }
       /*
        * And under an orb, what it stands in. One that has been pulled out has a light about it, and the rays of
        * that light. Awake, the light is stronger, the rays turn, and smoke goes up from it as from a censer.
@@ -5305,7 +5784,7 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       if (blasts.length) {
         blasts = blasts.filter((blast) => {
           const life = blast.size > 40 ? 460 : 240;
-          const t = (now - blast.born) / life;
+          const t = Math.max(0, (now - blast.born) / life);
           if (t >= 1) return false;
           const out = 1 - (1 - t) * (1 - t);
           ctx.globalAlpha = (1 - t) * 0.9;
@@ -5418,7 +5897,9 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const mine = chosen.filter((f) => drawn.includes(f));
       const subject = mine.length ? mine[mine.length - 1] : s && drawn.includes(s) ? s : drawn[drawn.length - 1];
       const awake = mine.length ? subject.alive : drawn.length > 0 && drawn.every((f) => f.alive);
-      const nature = subject && awake ? naturesOf(subject).map((each) => NATURE_NAMES[each]).join(" + ") : "";
+      /* The two walls are one nature, and are named apart. */
+      const mazy = !!subject && subject.parts.some((part) => part.sym.id.split("/")[0] === "labyrinth");
+      const nature = subject && awake ? naturesOf(subject).map((each) => (each === "maze" && mazy ? "Maze" : NATURE_NAMES[each])).join(" + ") : "";
       const two = (value: number) => (value < 0 ? "-" : "") + String(Math.abs(value)).padStart(2, "0");
       const across = one >= 3 ? two(cells) : "--";
       const deep = one >= 3 ? two(floors) : "--";
@@ -5505,54 +5986,156 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
       const part = s.parts[0];
       if (s.parts.length !== 1 || part.sym.id !== "apple" || !physics) return null;
       if (part.m.some((v, i) => Math.abs(v - WHOLE[i]) > 1e-6)) return null;
-      const layer = part.sym.layers[0];
-      const unit = part.sym.finishes[0]?.step ?? 0;
+      const form = part.sym.layers[0]?.form;
       const one = ball();
       const whole = one.finishes[0]?.step ?? 0;
       const span = spanOf(s);
-      if (!layer || layer.outlines.length < 2 || unit <= 0 || whole <= 0 || span <= 0.5) return null;
-      /* How they stand along the depth, as they are drawn: so many, all stretched or squashed alike. */
+      if (!form || form.kind !== "pack" || form.spots.length < 2 || whole <= 0 || span <= 0.5) return null;
+      /* How they lie along the depth, as they are drawn: four, and one between, and four. One that is still coming and not half there is not one. */
       const depth = depthOf(s, part);
       const way = depth < 0 ? -1 : 1;
-      const deep = Math.abs(depth);
-      const space = unit * Math.max(0, part.gap);
-      const rows = deep > 1e-6 ? Math.max(1, Math.min(40, Math.round((deep + space) / (unit + space)))) : 1;
-      if (rows * layer.outlines.length > BALLS_MOST) return null;
-      const fit = deep > 1e-6 ? deep / (rows * unit + (rows - 1) * space) : 0;
+      const all = packed(form, Math.abs(depth), part.gap).filter((each) => each.r > form.r * 0.5);
+      if (all.length > BALLS_MOST) return null;
       /* How many pixels across a ball is, and the square it gets: its own, a whole number of cells, and never so small that it could not keep its depth once it is put back to sleep. */
-      const across = unit * span;
+      const across = form.period * span;
       const side = Math.max(Math.ceil(ROOM), Math.round(across / CELL)) * CELL;
       const k = across / (whole * side);
       const [right, up] = uprightOf(s.X, s.Z);
       const made: Figure[] = [];
-      /* The middle of an outline: of the room it takes. */
-      const middleOf = (points: { x: number; y: number }[]) => {
-        let x0 = Infinity;
-        let x1 = -Infinity;
-        let y0 = Infinity;
-        let y1 = -Infinity;
-        for (const p of points) {
-          x0 = Math.min(x0, p.x);
-          x1 = Math.max(x1, p.x);
-          y0 = Math.min(y0, p.y);
-          y1 = Math.max(y1, p.y);
-        }
-        return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-      };
-      /* One by itself has its stem in its square with it, so it is not in the middle of that. */
-      const own = middleOf(one.layers[0]?.outlines[0]?.outer ?? []);
-      for (const o of layer.outlines) {
-        const there = middleOf(o.outer);
-        const cx = there.x - (own.x * unit) / whole;
-        const cy = there.y - (own.y * unit) / whole;
-        for (let row = 0; row < rows; row += 1) {
-          const z = way * row * (unit + space) * fit;
+      for (const each of all) {
+        /* A figure is where the near end of it is. */
+        const through = Math.min(each.through, form.r);
+        const z = way * (each.z - through);
+        const mid: Vec = [
+          s.mid[0] + (right[0] * each.x + up[0] * each.y + s.Z[0] * z) * span,
+          s.mid[1] + (right[1] * each.x + up[1] * each.y + s.Z[1] * z) * span,
+          s.mid[2] + (right[2] * each.x + up[2] * each.y + s.Z[2] * z) * span,
+        ];
+        /* The sweet it was, it still is. */
+        const one1: Part = { sym: ball((each.tint - 1) % 6), m: [k, 0, 0, 0, k, 0, 0, 0, k, 0, 0, 0], deep: 1, lift: part.lift, skin: part.skin, gap: 0 };
+        const made1 = figure([one1], mid[0], mid[1]);
+        Object.assign(made1, {
+          mid,
+          dir: { ...s.dir },
+          side: s.side,
+          anchor: s.anchor,
+          single: false,
+          apart: side * Math.SQRT2,
+          height: way * 2 * through * span,
+          third: 1,
+          turned: true,
+          X: vec(s.X),
+          Y: vec(s.Y),
+          Z: vec(s.Z),
+          weight: s.weight,
+          alive: true,
+          quiet: true,
+          dots: 0,
+          pulse: 0.6,
+          kick: { x: (Math.random() - 0.5) * 170, y: 0 },
+        });
+        made.push(made1);
+      }
+      /* The lowest on the page goes first, and the rest after it one at a time. */
+      const order = [...made].sort((a, b) => a.mid[1] + (a.Z[1] * a.height) / 2 - (b.mid[1] + (b.Z[1] * b.height) / 2));
+      const between = Math.min(DROP, 1800 / order.length);
+      order.forEach((each, i) => (each.wait = clock + 140 + i * between * (0.75 + Math.random() * 0.5)));
+      return made;
+    };
+
+    /**
+     * Clouds one behind another are as many clouds. Woken, each is the one
+     * it was, where it was, and from then on goes up by itself in a wind of
+     * its own.
+     */
+    const disperse = (s: Figure): Figure[] | null => {
+      const part = s.parts[0];
+      if (s.parts.length !== 1 || part.sym.id !== "cloud" || bound(s)) return null;
+      if (part.m.some((v, i) => Math.abs(v - WHOLE[i]) > 1e-6)) return null;
+      const form = part.sym.layers[0]?.form;
+      const span = spanOf(s);
+      if (!form || form.kind !== "puffs" || span <= 0.5) return null;
+      const depth = depthOf(s, part);
+      const way = depth < 0 ? -1 : 1;
+      const all = clouds(form, Math.abs(depth), part.gap);
+      if (all.length < 2) return null;
+      const [right, up] = uprightOf(s.X, s.Z);
+      const made: Figure[] = [];
+      for (const each of all) {
+        const one = cloudOf(each.which);
+        const own = one?.sym.layers[0]?.form;
+        if (!one || !own || own.kind !== "puffs") continue;
+        /* How many pixels across its own square is, the square it gets, and how deep it is. */
+        const across = one.size * span;
+        const side = Math.max(Math.ceil(ROOM), Math.round(across / CELL)) * CELL;
+        const k = across / side;
+        const through = own.period * across;
+        const z = way * (each.z * span - through / 2);
+        const mid: Vec = [
+          s.mid[0] + (right[0] * one.mid.x + up[0] * one.mid.y) * span + s.Z[0] * z,
+          s.mid[1] + (right[1] * one.mid.x + up[1] * one.mid.y) * span + s.Z[1] * z,
+          s.mid[2] + (right[2] * one.mid.x + up[2] * one.mid.y) * span + s.Z[2] * z,
+        ];
+        const one1: Part = { sym: one.sym, m: [k, 0, 0, 0, k, 0, 0, 0, k, 0, 0, 0], deep: 1, lift: part.lift, skin: part.skin, gap: 0 };
+        const made1 = figure([one1], mid[0], mid[1]);
+        Object.assign(made1, {
+          mid,
+          dir: { ...s.dir },
+          side: s.side,
+          anchor: s.anchor,
+          single: false,
+          apart: side * Math.SQRT2,
+          height: way * through,
+          third: 1,
+          turned: true,
+          X: vec(s.X),
+          Y: vec(s.Y),
+          Z: vec(s.Z),
+          weight: s.weight,
+          alive: true,
+          quiet: true,
+          dots: 0,
+          pulse: 0.4,
+          kick: null,
+        });
+        made.push(made1);
+      }
+      return made.length > 1 ? made : null;
+    };
+
+    /**
+     * A man woken is his head and his body, each by itself where it was, and
+     * a thread between them. Pulled out into a row of men, it is every one of
+     * the row.
+     */
+    const loose = (s: Figure): Figure[] | null => {
+      const part = s.parts[0];
+      if (s.parts.length !== 1 || part.sym.id !== "man" || bound(s)) return null;
+      if (part.m.some((v, i) => Math.abs(v - WHOLE[i]) > 1e-6)) return null;
+      const form = part.sym.layers[0]?.form;
+      const span = spanOf(s);
+      const top = half(0);
+      const foot = half(1);
+      if (!form || form.kind !== "lathe" || !top || !foot || span <= 0.5) return null;
+      const depth = depthOf(s, part);
+      const way = depth < 0 ? -1 : 1;
+      const [right, up] = uprightOf(s.X, s.Z);
+      const made: Figure[] = [];
+      for (const each of men(form, Math.abs(depth), part.gap)) {
+        const pair = [foot, top].map((one) => {
+          const own = one.sym.layers[0]?.form;
+          /* How many pixels across its own square is, the square it gets, and how deep it is: as deep for its width as the man was for his. */
+          const across = one.size * span;
+          const side = Math.max(Math.ceil(ROOM), Math.round(across / CELL)) * CELL;
+          const k = across / side;
+          const through = (own && own.kind === "lathe" ? own.period : 1) * across * (each.each / form.period);
+          const z = way * (each.z * span - through / 2);
           const mid: Vec = [
-            s.mid[0] + (right[0] * cx + up[0] * cy + s.Z[0] * z) * span,
-            s.mid[1] + (right[1] * cx + up[1] * cy + s.Z[1] * z) * span,
-            s.mid[2] + (right[2] * cx + up[2] * cy + s.Z[2] * z) * span,
+            s.mid[0] + (right[0] * one.mid.x + up[0] * one.mid.y) * span + s.Z[0] * z,
+            s.mid[1] + (right[1] * one.mid.x + up[1] * one.mid.y) * span + s.Z[1] * z,
+            s.mid[2] + (right[2] * one.mid.x + up[2] * one.mid.y) * span + s.Z[2] * z,
           ];
-          const one1: Part = { sym: one, m: [k, 0, 0, 0, k, 0, 0, 0, k, 0, 0, 0], deep: 1, lift: part.lift, skin: part.skin, gap: 0 };
+          const one1: Part = { sym: one.sym, m: [k, 0, 0, 0, k, 0, 0, 0, k, 0, 0, 0], deep: 1, lift: part.lift, skin: part.skin, gap: 0 };
           const made1 = figure([one1], mid[0], mid[1]);
           Object.assign(made1, {
             mid,
@@ -5561,27 +6144,25 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             anchor: s.anchor,
             single: false,
             apart: side * Math.SQRT2,
-            height: way * unit * fit * span,
+            height: way * through,
             third: 1,
             turned: true,
             X: vec(s.X),
             Y: vec(s.Y),
             Z: vec(s.Z),
-            weight: s.weight,
+            weight: false,
             alive: true,
             quiet: true,
             dots: 0,
-            pulse: 0.6,
-            kick: { x: (Math.random() - 0.5) * 170, y: 0 },
+            pulse: 0.5,
+            kick: null,
           });
-          made.push(made1);
-        }
+          return made1;
+        });
+        tie(pair[1], pair[0]);
+        made.push(...pair);
       }
-      /* The lowest on the page goes first, and the rest after it one at a time. */
-      const order = [...made].sort((a, b) => a.mid[1] + (a.Z[1] * a.height) / 2 - (b.mid[1] + (b.Z[1] * b.height) / 2));
-      const between = Math.min(DROP, 1800 / order.length);
-      order.forEach((each, i) => (each.wait = clock + 140 + i * between * (0.75 + Math.random() * 0.5)));
-      return made;
+      return made.length ? made : null;
     };
 
     /**
@@ -5719,8 +6300,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
         for (const s of every ? drawn : mine) {
           if (s.alive === on) continue;
           unbody(s);
-          /* A row of ships or of stars wakes as so many of them, and the balls each by itself. */
-          const ships = on ? (deploy(s) ?? scatter(s)) : null;
+          /* A row of ships or of stars wakes as so many of them, the balls each by itself, and so do clouds; and a man as his head and his body. */
+          const ships = on ? (deploy(s) ?? scatter(s) ?? disperse(s) ?? loose(s)) : null;
           if (ships) {
             const place = figures.indexOf(s);
             discard(s);
@@ -5785,6 +6366,24 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
             figures.push(s);
           });
           touched = true;
+        },
+        /* Every one of that name is woken, or put to sleep, as if it had been picked and Animate pressed. And one of that name is moved by so much. */
+        wake: (id: string) => {
+          const before = pickedOnes();
+          for (const s of figures) s.picked = s.parts.some((part) => part.sym.id.split("/")[0] === id);
+          actRef.current("animate", false);
+          for (const s of figures) s.picked = before.includes(s);
+        },
+        shove: (id: string, dx: number, dy: number) => {
+          const s = figures.find((each) => each.parts.some((part) => part.sym.id.split("/")[0] === id));
+          if (s) s.mid = [s.mid[0] + dx, s.mid[1] + dy, s.mid[2]];
+        },
+        /* Every one tipped over by so much, about an axis, to see its depth. */
+        tip: (axis: Vec = [1, 0, 0], angle = -0.9) => {
+          for (const s of figures) {
+            turn(s, axis, angle);
+            s.turned = true;
+          }
         },
         names: () => shapes.map((sym) => `${sym.id}: ${sym.layers.length} layers, ${sym.form ?? "prism"}, ${JSON.stringify(sym.finishes)}`),
         /* Every line that is awake begins the doodle of that number now, or says what it is at. */
@@ -5864,6 +6463,8 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
                 act: s.mind?.act,
                 mark: s.mind?.mark?.parts[0]?.sym.id ?? null,
                 shard: Math.round(s.shard * 100) / 100,
+                far: Math.round((s.mind?.far ?? 0) * 100) / 100,
+                sat: s.mind?.sat ?? false,
                 shots: s.mind?.shots,
                 at: [Math.round((s.body as Body).translation().x), Math.round((s.body as Body).translation().y)],
               };
@@ -5872,18 +6473,14 @@ export default function SymbolBuilder({ children }: { children?: ReactNode }) {
           figures.map((s) =>
             s.parts.map((part) => ({
               plan: ((plan) =>
-                plan && {
+                plan &&
+                (single(plan) ? { rows: plan.rows, joined: plan.joined, corners: plan.nodes.length, live: plan.live, box: plan.box } : {
                   rows: plan.rows,
-                  joined: plan.joined,
-                  corners: plan.nodes.length,
-                  end: plan.nodes[plan.nodes.length - 1],
-                  head: Math.round(plan.head * 100) / 100,
-                  tail: Math.round(plan.tail * 100) / 100,
+                  lengths: plan.lines.map((line) => line.segs.length),
+                  long: plan.lines.map((line) => Math.round(line.long)),
                   live: plan.live,
-                  left: plan.left,
-                  todo: plan.todo.length,
                   box: plan.box,
-                })(plans.get(part)),
+                }))(plans.get(part)),
               layers: part.sym.layers.map((layer) => [layer.reach ?? 1, layer.tag ?? "", ...layer.outlines.map((o) => `${o.outer.length}+${o.holes.length}`)]),
             })),
           ),

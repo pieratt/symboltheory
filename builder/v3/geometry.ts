@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
-import { APPLE, BLOOM, MAN, PALE, SKETCHES, WINGS, appleLayers, type Sketch } from "./shapes";
+import { APPLE, BLOOM, CLOUD, CLOUDS_BEHIND, MAN, MAN_PARTS, PALE, SKETCHES, WINGS, disc, heap, type Sketch } from "./shapes";
 
 /**
  * A sketch, made ready to be a block. Its outlines are read out of the path
@@ -79,10 +79,25 @@ export type Form =
   | { kind: "stair"; mouth: P2[]; base: number; top: number; per?: number; flow?: number }
   /** A wing: a thin sheet that lifts about the line down `hinge`, right up when it is `period` deep. `beat` is how much of that lift it has just now, for one that is flying. */
   | { kind: "wings"; period: number; hinge: number; beat?: number }
-  /** A heap of balls: one for each of `balls` (x, y, radius), the biggest of them `period` across, and more of them behind the deeper it is. `time` makes them swell and sink, each in its own time. */
-  | { kind: "puffs"; period: number; balls: number[][]; time?: number }
-  /** A sun: a ball that goes up from `from` to over `to`, by the time the depth is `tall`. Flat it is the quarter of a disc it was drawn as, and it opens to a whole one as it leaves the page. */
-  | { kind: "sun"; from: P2; to: P2; r: number; tall: number };
+  /**
+   * Clouds, each a heap of balls. The first has one for each of `balls` (x, y, radius), the biggest of them `period`
+   * across. Deeper than that, there are more behind it, one after another with room between, and each of those is one
+   * of `others`: no two alike. `time` makes the balls swell and sink, each in its own time.
+   */
+  | { kind: "puffs"; period: number; balls: number[][]; others: number[][][]; time?: number }
+  /**
+   * A sun: a ball that goes out from `from`, which is a corner of the mountain, and round to one side of it, by the
+   * time the depth is `tall`. Flat it is the quarter of a disc it was drawn as, and it opens to a whole one as it
+   * leaves the page. `turn` is how much further round the mountain it has got since, and `at` where the middle of it
+   * was put the last time it was drawn, and how big it was.
+   */
+  | { kind: "sun"; from: P2; r: number; tall: number; turn?: number; at?: number[] }
+  /**
+   * Balls, packed: one over each of `spots`, then one in the hollow between them over `middle`, then the first lot
+   * again, as far from each to the next as `pitch`, which is as near as the one will lie on the others. No two that
+   * are next to each other are the same sweet: `tint` is which the first of them is.
+   */
+  | { kind: "pack"; period: number; spots: P2[]; middle: P2; r: number; pitch: number; tint?: number };
 
 /** A cut through a form at one depth: where it is, and which way the surface is heading there. */
 export type Station = {
@@ -158,6 +173,8 @@ export type SymbolLayer = {
   up?: boolean;
   /** It stays a thin sheet where the rest of its symbol is turned into something round: an apple's leaf. */
   flat?: boolean;
+  /** It is only there when the symbol is flat, or only when it has depth: a mountain's rays, and its sides. */
+  only?: "flat" | "deep";
 };
 
 export type SymbolDef = {
@@ -199,6 +216,8 @@ export class Buffers {
   position = new Float32Array(3 * 512);
   normal = new Float32Array(3 * 512);
   pillow = new Float32Array(3 * 512);
+  /** For a corner of a ball: where on the ball it is, as a point on a ball of one unit, and which sweet the ball is, counted from one. Nothing, for a corner of anything else. */
+  mark = new Float32Array(4 * 512);
   index = new Uint32Array(2048);
   /** How many corners and how many indices are in use. */
   verts = 0;
@@ -218,6 +237,9 @@ export class Buffers {
         next.set(this[name].subarray(0, this.verts * 3));
         this[name] = next;
       }
+      const marks = new Float32Array((size / 3) * 4);
+      marks.set(this.mark.subarray(0, this.verts * 4));
+      this.mark = marks;
     }
     if (this.count + indices > this.index.length) {
       let size = this.index.length;
@@ -239,6 +261,7 @@ export class Buffers {
     this.pillow[i] = 0;
     this.pillow[i + 1] = 0;
     this.pillow[i + 2] = 0;
+    this.mark.fill(0, this.verts * 4, this.verts * 4 + 4);
     this.verts += 1;
     return this.verts - 1;
   }
@@ -617,6 +640,7 @@ function fillPrism(t: LayerTemplate, depth: number, tier: number, out: Buffers) 
     }
   }
   out.pillow.set(t.pillow);
+  out.mark.fill(0, 0, t.count * 4);
   out.index.set(t.index);
   out.verts = t.count;
   out.count = t.index.length;
@@ -1749,7 +1773,7 @@ function fillWings(layer: SymbolLayer, form: Extract<Form, { kind: "wings" }>, d
  * middle, so far across and so far through. Less than all the way round, it
  * is closed with a flat face at each end, like a cut cheese.
  */
-function orb(out: Buffers, cx: number, cy: number, cz: number, r: number, rz: number, way: number, from = 0, to = Math.PI * 2) {
+function orb(out: Buffers, cx: number, cy: number, cz: number, r: number, rz: number, way: number, from = 0, to = Math.PI * 2, tint = 0) {
   const whole = to - from > Math.PI * 2 - 1e-4;
   const round = Math.max(4, Math.round((TURNS * (to - from)) / (Math.PI * 2)));
   const up = 14;
@@ -1766,7 +1790,8 @@ function orb(out: Buffers, cx: number, cy: number, cz: number, r: number, rz: nu
       const y = flat * Math.sin(lon);
       const nz = (high * r) / thin;
       const length = Math.hypot(x, y, nz) || 1;
-      out.corner(cx + r * x, cy + r * y, cz + way * thin * high, x / length, y / length, (way * nz) / length);
+      const made = out.corner(cx + r * x, cy + r * y, cz + way * thin * high, x / length, y / length, (way * nz) / length);
+      if (tint > 0) out.mark.set([x, y, way * high, tint], made * 4);
     }
   }
   for (let j = 0; j < up; j += 1) {
@@ -1807,31 +1832,94 @@ function orb(out: Buffers, cx: number, cy: number, cz: number, r: number, rz: nu
  * the lot in front. `time` has every one of them swelling and sinking, each in
  * its own time.
  */
-function fillPuffs(form: Extract<Form, { kind: "puffs" }>, depth: number, out: Buffers) {
+function fillPuffs(form: Extract<Form, { kind: "puffs" }>, depth: number, out: Buffers, gap: number) {
   const way = depth >= 0 ? 1 : -1;
-  const deep = Math.abs(depth);
-  const big = form.period / 2;
-  const squash = Math.min(1, deep / form.period);
-  const lots = deep <= form.period * 1.3 ? 1 : Math.min(9, 1 + Math.round((deep - form.period) / (form.period * 0.62)));
   const time = form.time;
   let n = 0;
-  for (let k = 0; k < lots; k += 1) {
-    const middle = lots === 1 ? deep / 2 : big + ((deep - 2 * big) * k) / (lots - 1);
-    for (const [x, y, r] of form.balls) {
-      const odd = k % 2 === 1;
+  for (const cloud of clouds(form, Math.abs(depth), gap)) {
+    for (const [x, y, r] of cloud.which === 0 ? form.balls : form.others[cloud.which - 1]) {
       const breath = time === undefined ? 1 : 1 + 0.07 * Math.sin(time * 0.0011 + n * 2.4) + 0.03 * Math.sin(time * 0.0023 + n * 1.3);
-      const size = r * (odd ? 0.9 : 1) * breath;
-      orb(out, odd ? -x * 0.92 : x, y + (odd ? 0.04 : 0), way * middle, size, size * squash, way);
+      const size = r * breath;
+      orb(out, x, y, way * cloud.z, size, size * cloud.squash, way);
       n += 1;
     }
   }
 }
 
+/** How much of the first cloud's depth is kept clear between one cloud and the next, and how many clouds there are at the most. */
+const CLOUD_ROOM = 0.7;
+const CLOUDS_MOST = 8;
+
+/**
+ * The clouds there are at a depth: which each one is, how far along the depth
+ * the middle of it is, and how much it is squashed. Up to a little more than
+ * its own depth there is the one, squashed flat when there is no depth at
+ * all. After that there are more, with room between them.
+ */
+export function clouds(form: Extract<Form, { kind: "puffs" }>, deep: number, gap = 0): { which: number; z: number; squash: number }[] {
+  const big = form.period / 2;
+  const pitch = form.period * (1 + CLOUD_ROOM + Math.max(0, gap));
+  const count = deep <= form.period * 1.3 ? 1 : Math.min(CLOUDS_MOST, 1 + Math.max(1, Math.round((deep - form.period) / pitch)));
+  if (count === 1) return [{ which: 0, z: deep / 2, squash: Math.min(1, deep / form.period) }];
+  const out: { which: number; z: number; squash: number }[] = [];
+  for (let k = 0; k < count; k += 1) {
+    out.push({ which: form.others.length ? k % (form.others.length + 1) : 0, z: big + ((deep - 2 * big) * k) / (count - 1), squash: 1 });
+  }
+  return out;
+}
+
+/** How many layers of balls a pack is at the most. */
+const PACK_MOST = 26;
+
+/**
+ * The balls of a pack at a depth: where the middle of each is, how big it is
+ * and how far through. Up to as deep as one ball there is the first lot,
+ * squashed. After that, a lot at a time: the one in the hollow, then the lot
+ * again. The one that is coming is small and at the far end, and is whole
+ * just as it comes to lie on the ones before it.
+ */
+export function packed(form: Extract<Form, { kind: "pack" }>, deep: number, gap = 0): { x: number; y: number; z: number; r: number; through: number; tint: number }[] {
+  const { r, spots, middle } = form;
+  const out: { x: number; y: number; z: number; r: number; through: number; tint: number }[] = [];
+  /* Which sweet: each of a lot is a different one, the one between them another again, and the next lot starts one further on. */
+  const first = 1 + (form.tint ?? 0);
+  if (deep <= 2 * r) {
+    spots.forEach((p, j) => out.push({ x: p.x, y: p.y, z: deep / 2, r, through: deep / 2, tint: first + j }));
+    return out;
+  }
+  /* One by itself has nothing to lie between: it is a row of itself. */
+  const lone = spots.length < 2;
+  const pitch = (lone ? 2 * r : form.pitch) * (1 + Math.max(0, gap));
+  const lot = (k: number, z: number, size: number) => {
+    if (lone) out.push({ x: spots[0].x, y: spots[0].y, z, r: size, through: size, tint: first + k });
+    else if (k % 2 === 0) spots.forEach((p, j) => out.push({ x: p.x, y: p.y, z, r: size, through: size, tint: first + j + k / 2 }));
+    else out.push({ x: middle.x, y: middle.y, z, r: size, through: size, tint: first + spots.length + (k - 1) / 2 });
+  };
+  const whole = Math.min(PACK_MOST, Math.floor((deep - 2 * r) / pitch + 1e-6));
+  for (let k = 0; k <= whole; k += 1) lot(k, r + k * pitch, r);
+  const coming = (deep - 2 * r - whole * pitch) / pitch;
+  if (whole < PACK_MOST && coming > 0.03) lot(whole + 1, deep - r * coming, r * coming);
+  return out;
+}
+
+/** Balls pulled out: four, and one in the hollow between them, and four again. Flat, each is a disc, and it is still a ball that has no depth: so it is marked as one, and can be coloured as one. */
+function fillPack(form: Extract<Form, { kind: "pack" }>, depth: number, tier: number, out: Buffers, gap: number) {
+  const way = depth >= 0 ? 1 : -1;
+  const proud = tier * TIER_GAP;
+  for (const each of packed(form, Math.abs(depth), gap)) orb(out, each.x, each.y, way * (each.z + proud), each.r, each.through, way, 0, Math.PI * 2, each.tint);
+}
+
+/** How far out past the mountain's corner the sun goes, how far round it from there, and how much of its size it keeps. */
+const SUN_OUT = 0.3;
+const SUN_ASIDE = 1.15;
+const SUN_KEPT = 0.52;
+
 /**
  * The sun of the diamond, pulled out. Flat, it is the quarter of a disc that
  * was drawn in the corner. As it leaves the page it opens out into a whole
- * disc and then fills out into a ball, and it goes up from its corner, clear
- * of the mountain, to stand over the top of it.
+ * disc and then fills out into a ball, and it goes out from its corner and
+ * round to one side of the mountain, clear of it, about half as high as the
+ * mountain is. From there it can be sent on round.
  */
 function fillSun(form: Extract<Form, { kind: "sun" }>, depth: number, out: Buffers) {
   const way = depth >= 0 ? 1 : -1;
@@ -1840,20 +1928,17 @@ function fillSun(form: Extract<Form, { kind: "sun" }>, depth: number, out: Buffe
   const ease = (v: number) => v * v * (3 - 2 * v);
   const open = ease(Math.min(1, far / 0.3));
   const go = ease(far);
-  const r = form.r * (1 - 0.24 * open);
+  const r = form.r * (1 - (1 - SUN_KEPT) * open);
   const through = r * Math.min(1, far / 0.3);
   const half = Math.PI / 4 + (Math.PI * 3 * open) / 4;
-  orb(
-    out,
-    form.from.x + (form.to.x - form.from.x) * go,
-    form.from.y + (form.to.y - form.from.y) * go,
-    way * (deep + through + 0.35 * r * far),
-    r,
-    through,
-    way,
-    Math.PI / 2 - half,
-    Math.PI / 2 + half,
-  );
+  const reach = Math.hypot(form.from.x, form.from.y) + SUN_OUT * go;
+  const round = Math.atan2(form.from.y, form.from.x) + SUN_ASIDE * go + (form.turn ?? 0);
+  const x = Math.cos(round) * reach;
+  const y = Math.sin(round) * reach;
+  const z = way * Math.max(through, 0.5 * deep);
+  /* What there is of it, before it is whole, is the part that is toward the mountain. */
+  orb(out, x, y, z, r, through, way, round + Math.PI - half, round + Math.PI + half);
+  form.at = [x, y, z, r];
 }
 
 /**
@@ -1865,7 +1950,9 @@ function fillSun(form: Extract<Form, { kind: "sun" }>, depth: number, out: Buffe
 export function fill(layer: SymbolLayer, depth: number, lift: number, out: Buffers, gap = 0) {
   out.reset();
   const { form } = layer;
+  if (layer.only && (layer.only === "flat") !== Math.abs(depth) < 1e-6) return;
   if (form.kind === "line" && form.live) fillLine(form, depth, out);
+  else if (form.kind === "pack") fillPack(form, depth, layer.tier + lift, out, gap);
   else if (form.kind === "prism" || Math.abs(depth) < 1e-6) fillPrism(layer.template, (layer.up ? Math.abs(depth) : depth) * (layer.reach ?? 1), layer.tier + lift, out);
   else if (form.kind === "line") fillLine(form, depth, out);
   else if (form.kind === "spikes") fillSpikes(form, depth, out, gap);
@@ -1875,7 +1962,7 @@ export function fill(layer: SymbolLayer, depth: number, lift: number, out: Buffe
   else if (form.kind === "slab") fillSlab(layer, form, depth, layer.tier + lift, out);
   else if (form.kind === "stair") fillStair(form, depth, out);
   else if (form.kind === "wings") fillWings(layer, form, depth, out, gap);
-  else if (form.kind === "puffs") fillPuffs(form, depth, out);
+  else if (form.kind === "puffs") fillPuffs(form, depth, out, gap);
   else if (form.kind === "sun") fillSun(form, depth, out);
   else fillLoft(layer, depth, layer.tier + lift, out, gap);
 }
@@ -2094,32 +2181,79 @@ function build(sketch: Sketch): SymbolDef {
     finishes.push({ step: pull.tall });
     form = "Butterfly";
   } else if (pull.kind === "puffs" && layers.length) {
-    const balls = pull.balls.map(([x, y, r]) => [(x - cx) * scale, -(y - cy) * scale, r * scale]);
-    layers[0].form = { kind: "puffs", period: 2 * Math.max(...balls.map((each) => each[2])), balls };
+    const set = (each: number[][]) => each.map(([x, y, r]) => [(x - cx) * scale, -(y - cy) * scale, r * scale]);
+    const balls = set(pull.balls);
+    layers[0].form = { kind: "puffs", period: 2 * Math.max(...balls.map((each) => each[2])), balls, others: pull.others.map(set) };
   } else if (pull.kind === "peak" && layers.length > 1) {
-    /* Every ray comes to the one point over the middle of the diamond: between them, a mountain. */
+    /*
+     * Flat, it is the rays as they were drawn. With any depth it is a mountain over the same diamond: four sides that
+     * come to the one point over the middle of it, and each side one colour all over.
+     */
     const middle = { x: 0, y: 0 };
-    for (const layer of layers.slice(0, -1)) {
-      layer.form = {
-        kind: "reveal",
-        period: pull.tall,
-        turnEach: 0,
-        single: true,
-        stops: [
-          { at: 0, s: 1, turn: 0 },
-          { at: 1, s: 0, turn: 0 },
-        ],
-      };
-      layer.loft = loftOf(layer, middle);
-      layer.pieces.forEach((piece) => (piece.centre = middle));
+    const sun = layers.pop() as SymbolLayer;
+    let bottom = middle;
+    let left = middle;
+    let top = middle;
+    let right = middle;
+    for (const layer of layers) {
+      layer.only = "flat";
+      layer.pieces = [];
+      for (const o of layer.outlines) {
+        for (const p of o.outer) {
+          if (p.y < bottom.y) bottom = p;
+          if (p.x < left.x) left = p;
+          if (p.y > top.y) top = p;
+          if (p.x > right.x) right = p;
+        }
+      }
     }
+    const round = [bottom, left, top, right];
+    round.forEach((from, i) => {
+      const colour = (pull.sides[i] ?? layers[0].color).toLowerCase();
+      if (!colours.includes(colour)) colours.push(colour);
+      const outer = [{ ...from }, { ...round[(i + 1) % 4] }, { ...middle }];
+      if (area(outer) < 0) outer.reverse();
+      const outlines: Outline[] = [{ outer, holes: [] }];
+      const side: SymbolLayer = {
+        color: colour,
+        slot: colours.indexOf(colour),
+        tier: 0,
+        outlines,
+        template: buildTemplate(outlines),
+        form: {
+          kind: "reveal",
+          period: pull.tall,
+          turnEach: 0,
+          single: true,
+          stops: [
+            { at: 0, s: 1, turn: 0 },
+            { at: 1, s: 0, turn: 0 },
+          ],
+        },
+        loft: [],
+        pieces: [{ points: outer, centre: middle }],
+        only: "deep",
+      };
+      side.loft = loftOf(side, middle);
+      layers.push(side);
+    });
     /* And the last of them is the sun: about its lowest corner, which is the one the rays share, and as far as it reaches from there. */
-    const sun = layers[layers.length - 1];
     const drawn = sun.outlines[0].outer;
     const corner = drawn.reduce((low, p) => (p.y < low.y ? p : low), drawn[0]);
     const r = Math.max(...drawn.map((p) => Math.hypot(p.x - corner.x, p.y - corner.y)));
-    sun.form = { kind: "sun", from: { ...corner }, to: middle, r, tall: pull.tall };
+    sun.form = { kind: "sun", from: { ...corner }, r, tall: pull.tall };
     sun.pieces = [];
+    layers.push(sun);
+  } else if (pull.kind === "pack" && layers.length) {
+    /* A ball over every disc, and the one between them as near as it will lie on them: so far from the middle of each that it touches it. */
+    const spots = layers[0].outlines.map((o) => centroid(o.outer));
+    const r = Math.sqrt(Math.abs(area(layers[0].outlines[0].outer)) / Math.PI);
+    const middle = { x: spots.reduce((sum, p) => sum + p.x, 0) / spots.length, y: spots.reduce((sum, p) => sum + p.y, 0) / spots.length };
+    const out = Math.max(...spots.map((p) => Math.hypot(p.x - middle.x, p.y - middle.y)));
+    const pitch = out < 2 * r && out > 1e-6 ? Math.sqrt(4 * r * r - out * out) : 2 * r;
+    layers[0].form = { kind: "pack", period: 2 * r, spots, middle, r, pitch };
+    finishes.push({ step: 2 * r });
+    form = pull.name;
   } else if (pull.kind === "balls" && layers.length) {
     /* A disc's bead is as deep as the disc is wide: a ball. */
     const across = 2 * Math.sqrt(Math.abs(area(layers[0].outlines[0].outer)) / Math.PI);
@@ -2526,7 +2660,7 @@ export function chipped(
     }
     /* A form that is not made by cutting across its outline cannot show a bite: bitten, it is what is left of its drawing, lying nearly flat. */
     const kind = layer.form.kind;
-    const own = kind === "line" || kind === "spikes" || kind === "vine" || kind === "pit" || kind === "lathe" || kind === "wings" || kind === "puffs" || kind === "sun";
+    const own = kind === "line" || kind === "spikes" || kind === "vine" || kind === "pit" || kind === "lathe" || kind === "wings" || kind === "puffs" || kind === "sun" || kind === "pack";
     if (outlines.length) {
       layers.push(own ? { ...layer, outlines, template: buildTemplate(outlines), loft, pieces, form: PLAIN, reach: FELLED } : { ...layer, outlines, template: buildTemplate(outlines), loft, pieces });
     }
@@ -2597,12 +2731,48 @@ export function chords(path: P2[], half: number, breaks?: boolean[]): Piece[] {
   return pieces;
 }
 
-let one: SymbolDef | null = null;
+const ones: SymbolDef[] = [];
 
-/** One of the four apples by itself, filling its square. */
-export function ball(): SymbolDef {
-  if (!one) one = { ...build({ ...APPLE, layers: appleLayers([[0, 0]]) }), id: `${APPLE.id}/one`, name: "Apple", form: "Apple" };
-  return one;
+/** One of the balls by itself, filling its square: whichever sweet it is. */
+export function ball(tint = 0): SymbolDef {
+  if (!ones[tint]) {
+    const made = build({ ...APPLE, layers: [{ ...APPLE.layers[0], d: disc(0, 0) }] });
+    ones[tint] = {
+      ...made,
+      id: `${APPLE.id}/one${tint || ""}`,
+      name: "Sphere",
+      form: "Sphere",
+      layers: made.layers.map((layer) => (layer.form.kind === "pack" ? { ...layer, form: { ...layer.form, tint } } : layer)),
+    };
+  }
+  return ones[tint];
+}
+
+const alone: { sym: SymbolDef; size: number; mid: P2 }[] = [];
+
+/**
+ * One of the clouds by itself, filling its square: the first, which is the
+ * one that is drawn, or one of those behind it. With it, how big its square
+ * is in sides of the square they are all in, and where the middle of it is
+ * there.
+ */
+export function cloud(which: number): { sym: SymbolDef; size: number; mid: P2 } | null {
+  const all = symbols().find((sym) => sym.id === CLOUD.id);
+  const whole = all?.layers[0]?.form;
+  if (!all || !whole || whole.kind !== "puffs") return null;
+  if (which === 0 || !whole.others[which - 1]) return { sym: all, size: 1, mid: { x: 0, y: 0 } };
+  if (!alone[which]) {
+    const balls = CLOUDS_BEHIND[which - 1];
+    const sym = { ...build({ ...CLOUD, layers: [{ ...CLOUD.layers[0], d: heap(balls) }], pull: { kind: "puffs", balls, others: [] } }), id: `${CLOUD.id}/${which}` };
+    const own = sym.layers[0]?.form;
+    if (!own || own.kind !== "puffs") return null;
+    /* The same ball in both: how much smaller it is here than there, and where that puts the middle of this. */
+    const there = whole.others[which - 1][0];
+    const here = own.balls[0];
+    const size = there[2] / here[2];
+    alone[which] = { sym, size, mid: { x: there[0] - here[0] * size, y: there[1] - here[1] * size } };
+  }
+  return alone[which];
 }
 
 let other: SymbolDef | null = null;
@@ -2614,6 +2784,46 @@ export function eve(): SymbolDef {
     other = { ...made, id: `${MAN.id}/eve`, layers: made.layers.map((layer) => ({ ...layer, slot: 1 })) };
   }
   return other;
+}
+
+const halves: { sym: SymbolDef; size: number; mid: P2; high: number }[] = [];
+
+/**
+ * The man's head by itself, or his body, filling its square: 0 is the head.
+ * With it, how big its square is in sides of the man's, where the middle of
+ * it is there, and how high it stands in its own square.
+ */
+export function half(which: 0 | 1): { sym: SymbolDef; size: number; mid: P2; high: number } | null {
+  if (!halves[which]) {
+    const whole = symbols().find((sym) => sym.id === MAN.id) ?? build(MAN);
+    const boxes = (whole.layers[0]?.outlines ?? []).map((o) => {
+      let left = Infinity;
+      let right = -Infinity;
+      let bottom = Infinity;
+      let top = -Infinity;
+      for (const p of o.outer) {
+        left = Math.min(left, p.x);
+        right = Math.max(right, p.x);
+        bottom = Math.min(bottom, p.y);
+        top = Math.max(top, p.y);
+      }
+      return { left, right, bottom, top };
+    });
+    if (boxes.length < 2) return null;
+    /* The head is the one that is higher up. */
+    boxes.sort((a, b) => b.top + b.bottom - (a.top + a.bottom));
+    const box = boxes[which];
+    const size = Math.max(box.right - box.left, box.top - box.bottom);
+    const sym = { ...build({ ...MAN, layers: [{ ...MAN.layers[0], d: MAN_PARTS[which] }] }), id: `${MAN.id}/${which === 0 ? "head" : "body"}` };
+    halves[which] = { sym, size, mid: { x: (box.left + box.right) / 2, y: (box.bottom + box.top) / 2 }, high: (box.top - box.bottom) / size };
+  }
+  return halves[which];
+}
+
+/** The men there are in a row at a depth: how far along the depth the middle of each is, and how deep each is. */
+export function men(form: Extract<Form, { kind: "lathe" }>, deep: number, gap = 0): { z: number; each: number }[] {
+  const { count, each, pitch } = row(form.period, deep, gap, 12);
+  return Array.from({ length: count }, (_, k) => ({ z: k * pitch + each / 2, each }));
 }
 
 let range: SymbolDef | null = null;
@@ -2672,7 +2882,7 @@ export function leaf() {
 }
 
 /** A straight length of wall, from one line of the grid to another, that need not be a whole number of squares long. */
-export type WallBar = { x0: number; y0: number; x1: number; y1: number; reach: number; tag: string };
+export type WallBar = { x0: number; y0: number; x1: number; y1: number; reach: number; tag: string; solid?: boolean };
 type WallFrame = { cx: number; cy: number; size: number };
 
 /** A wall is a square thick, however many squares there get to be: its top is never bevelled in further than leaves it a top. */
@@ -2795,7 +3005,8 @@ export function walled(
       template: buildTemplate([outline], wallBevel(frame)),
       form: PLAIN,
       loft: [],
-      pieces: [],
+      /* One that stands is something to knock against, as it stood when it was put up. */
+      pieces: bar.solid ? [{ points: outline.outer, centre: { x: (outline.outer[0].x + outline.outer[2].x) / 2, y: (outline.outer[0].y + outline.outer[2].y) / 2 } }] : [],
       reach: bar.reach,
       tag: bar.tag,
       bar: [bar.x0, bar.y0, bar.x1, bar.y1],

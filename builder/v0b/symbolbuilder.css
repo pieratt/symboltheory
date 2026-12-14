@@ -353,6 +353,28 @@
   color: var(--quiet);
 }
 
+/* Under the tools, very small: every sketch set out at once (SymbolBuilder.tsx, setOut). */
+.sb .sb-every {
+  align-self: center;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.sb .sb-every:hover,
+.sb .sb-every:focus-visible {
+  color: var(--ink);
+}
+
 @media (max-width: 720px) {
   .sb-keys,
   .sb-note {
