@@ -1,0 +1,101 @@
+/*
+ * This is a Symbol. The page is white and has only the phrase on it, which
+ * the canvas draws. The site's corner lies over the top left as it does
+ * everywhere, and nothing here is placed by it.
+ */
+.tias {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #ffffff;
+  cursor: zoom-in;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* With Shift or Option held, a press goes out. */
+.tias[data-out] {
+  cursor: zoom-out;
+}
+
+.tias canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The chat bubble: a sent message as a phone shows one, flat blue with white
+ * words. Bubble.tsx moves it and turns the bubble; the words do not turn. It
+ * is not shown until it has been put in its place.
+ */
+.tias-bubble {
+  --blue: #0a84ff;
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+}
+
+.tias-bubble[data-held] {
+  cursor: grabbing;
+}
+
+.tias-bubble p {
+  box-sizing: border-box;
+  margin: 0;
+  width: max-content;
+  max-width: 262px;
+  padding: 7px 13px 8px;
+  font: 400 17px/22px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: -0.024em;
+}
+
+/* The words where the bubble is not behind them. */
+.tias-bubble-under {
+  color: var(--blue);
+}
+
+.tias-bubble-turn,
+.tias-bubble-body {
+  position: absolute;
+  inset: 0;
+}
+
+.tias-bubble-turn {
+  will-change: transform;
+}
+
+.tias-bubble-body {
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--blue);
+}
+
+/* The words where it is: the same words in the same place, turned back by as much as the bubble is turned. */
+.tias-bubble-over {
+  color: #fff;
+}
+
+.tias-bubble-tail {
+  position: absolute;
+  right: -7px;
+  bottom: 0;
+  width: 20px;
+  height: 25px;
+  fill: var(--blue);
+}
+
+@media (max-width: 600px) {
+  .tias-bubble p {
+    max-width: 236px;
+    font-size: 16px;
+    line-height: 21px;
+  }
+}
