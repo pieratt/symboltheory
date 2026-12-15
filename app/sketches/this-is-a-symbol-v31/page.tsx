@@ -10,9 +10,8 @@ export const metadata: Metadata = {
  * /sketches/this-is-a-symbol/v31 frames this page and lays the site's corner
  * over it.
  *
- * It draws thisisasymbol/v31, which the front page also draws for as long as
- * v31 is the current draft. The next draft is a copy of that folder
- * (thisisasymbol/v32), so that this one stays as it stood.
+ * It draws thisisasymbol/v31, kept as it stood: the label's .COM hanging off
+ * the end of a centred phrase, and the column running off the foot of the page.
  */
 export default function ThisIsASymbolV31() {
   return <ThisIsASymbol way="box" box="ruled" />;
